@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://shzersgqukwbqrxnagrr.supabase.co https://generativelanguage.googleapis.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -820,6 +820,62 @@ function getRecent7DaysItemIds(){
   return used;
 }
 
+// ====== الحساب (دخول Google عبر Supabase) ======
+const SUPA='https://shzersgqukwbqrxnagrr.supabase.co';
+const SUPA_KEY='sb_publishable_v5O4BVtBkFx8gS_lSYiejg_EPR9dBKA';
+let session=null,credits=null,creditsAt=0,refreshing=null;
+try{session=JSON.parse(localStorage.getItem('sbSession'))}catch{}
+function setSession(t){
+  session=t?{access_token:t.access_token,refresh_token:t.refresh_token,expires_at:Date.now()+(Number(t.expires_in)||3600)*1000}:null;
+  if(!session){credits=null;creditsAt=0}
+  try{session?localStorage.setItem('sbSession',JSON.stringify(session)):localStorage.removeItem('sbSession')}catch{}
+}
+// قراءة التوكن من الرابط بعد الرجوع من Google
+let authError='';
+(()=>{
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(!h.get('access_token')&&!h.get('error'))return;
+  if(h.get('access_token'))setSession(Object.fromEntries(h));else authError='ما تم تسجيل الدخول، جرّب مرة ثانية';
+  history.replaceState(null,'',location.pathname+location.search);
+})();
+const signIn=()=>location.assign(SUPA+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+'/'));
+async function accessToken(){
+  if(!session)return null;
+  if(Date.now()<session.expires_at-60000)return session.access_token;
+  refreshing=refreshing||(async()=>{
+    try{
+      const r=await fetch(SUPA+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh_token})});
+      if(r.ok)setSession(await r.json());else if(r.status===400||r.status===401||r.status===403){setSession(null);render()}
+    }catch{}finally{refreshing=null}
+  })();
+  await refreshing;
+  return session?.access_token||null;
+}
+function showCredits(d,m){
+  if(d===null||m===null||d===undefined||m===undefined)return;
+  credits={d:Number(d),m:Number(m)};creditsAt=Date.now();
+  const el=$('#creditsLine');if(el)el.textContent=creditsText();
+}
+const creditsText=()=>!credits?'جاري قراءة رصيدك…':credits.m<=0?'خلص رصيد الصور لهذا الشهر، يتجدد أول الشهر الجاي. التنسيق النصي شغّال.':credits.d<=0?`خلص رصيد الصور اليوم، يتجدد بكرة. باقي هذا الشهر: ${credits.m}`:`رصيد الصور: ${credits.d} اليوم، ${credits.m} هذا الشهر`;
+async function loadCredits(){
+  if(!session||Date.now()-creditsAt<30000)return;
+  creditsAt=Date.now();
+  try{
+    const t=await accessToken();if(!t)return;
+    const r=await fetch(PROXY+'/me',{headers:{Authorization:'Bearer '+t}});
+    if(r.ok){const j=await r.json();showCredits(j.daily_left,j.monthly_left)}else creditsAt=0;
+  }catch{creditsAt=0}
+}
+function accountCard(){
+  if(!session)return `<div class="card"><b>سجّل دخولك عشان ينسّق لك</b><p class="sub">التنسيق النصي مجاني، وملابسك تبقى على جوالك.</p><button class="btn primary" data-auth="in">الدخول بحساب Google</button></div>`;
+  setTimeout(loadCredits);
+  return `<div class="card"><p id="creditsLine" style="margin:0 0 10px">${creditsText()}</p><button class="btn sm" data-auth="out">تسجيل الخروج</button></div>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-auth]');if(!b)return;
+  if(b.dataset.auth==='in')signIn();else{setSession(null);render()}
+});
+
 // ====== Gemini (مباشرة من المتصفح) ======
 const API='https://generativelanguage.googleapis.com/v1beta/models';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -827,13 +883,20 @@ const friendly=(s,m)=>/API key not valid|API_KEY_INVALID/i.test(m||'')?'المف
 async function gemini(model,body){
   if(!cfg.key)throw new Error('حط مفتاح Gemini من الإعدادات أول وبعدين كمّل');
   let err;
+  const token=PROXY?await accessToken():null;
+  if(PROXY&&!token)throw new Error(session?'تأكد من النت وجرّب مرة ثانية':'سجّل دخولك بحساب Google أول (من الإعدادات)');
   for(let n=0;n<4;n++){
     if(n)await sleep(2500*n+Math.random()*1000);
     let r;
-    try{r=await fetch(`${PROXY||API}/${model}:generateContent`,{method:'POST',headers:PROXY?{'Content-Type':'application/json'}:{'Content-Type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(body)})}
+    try{r=await fetch(`${PROXY||API}/${model}:generateContent`,{method:'POST',headers:PROXY?{'Content-Type':'application/json',Authorization:'Bearer '+token}:{'Content-Type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(body)})}
     catch{err=new Error('ما قدرنا نوصل لـ Google، تأكد من النت عندك');err.code=0;continue}
     const j=await r.json().catch(()=>({}));
+    if(PROXY)showCredits(r.headers.get('x-daily-left'),r.headers.get('x-monthly-left'));
     if(r.ok)return j;
+    if(PROXY&&(r.status===401||r.status===402)){
+      if(r.status===401){setSession(null);render()}
+      err=new Error(j.error?.message&&r.status===402?j.error.message:'انتهت جلستك، سجّل دخولك مرة ثانية');err.code=r.status;break;
+    }
     console.warn('Gemini',model,r.status,j.error?.message);err=new Error(friendly(r.status,j.error?.message));err.code=r.status;
     if(![429,500,503,504].includes(r.status))break;
   }
@@ -1654,6 +1717,7 @@ function home(){
   const needBak=!S.demo&&!S.bakHide&&S.items.length>=3&&(Number(cfg.backupReminderDays)||0)>0&&(dsb===null||dsb>=Number(cfg.backupReminderDays));
   const extraBanners=(S.demo?`<div class="note">🎈 <b>هذي تجربة سريعة</b> بقطع وهمية عشان تشوف شكل التطبيق، وما ينحفظ منها شي. جاهز تبدأ بخزانتك؟<br><button class="btn sm" id="demoExit" style="margin-top:8px">يلا أبدأ بخزانتي</button></div>`:'')+(needBak?`<div class="note">💾 <b>خزانتك تستاهل نسخة احتياطية</b><br>${dsb===null?'للحين ما أخذت نسخة.':'مرّ '+dsb+' يوم على آخر نسخة.'} لو انمسح المتصفح ما نقدر نرجّعها لك، وياخذ منك ثواني.<div class="acts" style="margin-top:8px"><button class="btn sm" id="bakNow">خذ نسخة الحين</button><button class="btn sm" id="bakLater">بعدين</button></div></div>`:'');
   return `<div class="topbar"><div><h1>وين طالع اليوم${cfg.name?'، '+esc(cfg.name):''}؟</h1><p class="sub">اكتب وين رايح وأنسّق لك من ملابسك (${S.items.length} قطعة)</p></div><div class="corner">${LITE?`<button class="cbtn" data-go="saved" aria-label="المحفوظة"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS.heart}</svg></button><button class="cbtn" data-go="history" aria-label="السابقة"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS.clock}</svg></button>`:''}<button class="cbtn" id="dailyBtn" aria-label="لبس اليوم" ${S.dailyBusy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></div></div>
+  ${session?'':accountCard()}
   ${extraBanners}
   ${S.showDaily?(S.dailyBusy&&!S.dailyLook?'<div class="card" style="text-align:center;padding:28px 16px;margin-bottom:14px"><div class="spin" style="margin:0 auto 12px"></div><b>أجهّز لك لبس اليوم حسب الطقس…</b></div>':(S.dailyLook?'<div style="margin-bottom:14px">'+lookCard(S.dailyLook)+'</div>':'')):''}
   ${S.items.length<3?'<div class="note">خزانتك فيها قطع قليلة. افتح «خزانتي» وارفع ملابسك، وتكفي مرة وحدة.</div>':''}
@@ -1879,7 +1943,7 @@ function settings(){
   const rows=[['guide','book','دليل الاستخدام',''],...(PROXY?[]:[['api','key','مفتاح Gemini والنماذج',cfg.key?'مفعّل':'غير مضاف']]),['me','user','معلوماتي',cfg.gender||''],['style','spark','شخصية المنسق والذوق',pName],['brands','tag','العلامات التجارية المفضلة',cfg.brands?'محددة':''],['closet','hang','الخزانة والتجربة الافتراضية',''],['loc','sun','الطقس والوحدات',cfg.unit==='F'?'°ف':'°م'],['img','image','الصور والتكلفة',cfg.autoImg===false?'مجاني':'ذكاء اصطناعي'],['lang','globe','اللغة (language)',EN()?'English':'العربية'],['look','palette','المظهر والألوان',{dark:'داكن',light:'فاتح',system:'حسب الجهاز'}[cfg.mode]||''],['priv','lock','الخصوصية والقفل',cfg.pinHash?'مفعّل':'غير مفعّل'],['data','db','النسخة الاحتياطية والبيانات',''],['features','spark','ميزات إضافية',''],['about','info','حول التطبيق','']].filter(r=>!(NOIMG&&r[0]==='img')&&!(LITE&&['guide','closet','features'].includes(r[0])));
   const en=EN(),back=LTR()?'‹':'›',fwd=LTR()?'›':'‹';
   const title=(rows.find(r=>r[0]===page)||[])[2]||'';
-  return `<div class="${page?'hide':''}"><h1>الإعدادات</h1><p class="sub">كل بياناتك محفوظة على جوالك فقط.</p><div class="slist">${rows.map(r=>`<button class="srow" data-sp-go="${r[0]}"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS[r[1]]}</svg></span><span class="sl">${r[2]}</span><span class="sv">${r[3]}</span><span class="sc">${fwd}</span></button>`).join('')}</div></div>
+  return `<div class="${page?'hide':''}"><h1>الإعدادات</h1><p class="sub">كل بياناتك محفوظة على جوالك فقط.</p>${accountCard()}<div class="slist">${rows.map(r=>`<button class="srow" data-sp-go="${r[0]}"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS[r[1]]}</svg></span><span class="sl">${r[2]}</span><span class="sv">${r[3]}</span><span class="sc">${fwd}</span></button>`).join('')}</div></div>
   ${rows.map(r=>`<section class="${page===r[0]?'':'hide'}">${page===r[0]?`<div class="shead"><button class="btn sm" data-sp-back aria-label="رجوع">${back}</button><b>${title}</b></div>`:''}${(G[r[0]]||[]).join('')}</section>`).join('')}`;
 }
 function settingsAll(){
@@ -3010,6 +3074,7 @@ let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hid
   try{S.items=(await dbAll('items')).sort(byTime);S.outfits=await dbAll('outfits')}
   catch(e){toast('ما قدرنا نفتح التخزين: '+e.message,1)}
   S.tab='home';render({animateTab:true});backfillThumbs();if(!cfg.agreed)welcome();storageCheck();
+  if(authError)toast(authError,1);
   checkReminder();setInterval(checkReminder,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminder()});
   refreshAppIcon();
 
