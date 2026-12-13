@@ -1,13 +1,23 @@
 // منسّقي — Service Worker (يخلّي التطبيق يفتح بدون إنترنت)
 // غيّر رقم النسخة كل ما عدّلت index.html لتتحدّث الكاش عند المستخدمين
-const VERSION = 'munsqi-v1';
-const SHELL = ['./', './index.html'];
+const VERSION = 'munsqi-v2';
+const PAGE_KEY = './index.html';
+
+// سفاري يرفض أي رد "فيه تحويل" عند فتح الصفحة، فنعيد بناء الرد نظيفاً قبل حفظه أو عرضه
+async function clean(res) {
+  if (!res.redirected) return res;
+  const body = await res.blob();
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(VERSION)
-      .then((c) => c.addAll(SHELL))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(VERSION);
+      const res = await fetch('./', { cache: 'reload' });
+      if (res.ok) await cache.put(PAGE_KEY, await clean(res));
+      await self.skipWaiting();
+    })()
   );
 });
 
@@ -27,19 +37,25 @@ self.addEventListener('fetch', (e) => {
   // لا نلمس طلبات الخدمات الخارجية (Supabase / Gemini / الطقس): تمرّ مباشرة للشبكة
   if (url.origin !== self.location.origin) return;
 
-  // فتح الصفحة: الشبكة أولاً (تحديثات فورية)، وإذا ما فيه نت نرجع للنسخة المحفوظة
+  // فتح الصفحة: الشبكة أولاً، وإذا ما فيه نت نرجع للنسخة المحفوظة
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put('./index.html', copy));
+      (async () => {
+        try {
+          const res = await fetch(req);
+          // نحفظ فقط الردود السليمة (مو التحويلات)
+          if (res.ok && res.type === 'basic') {
+            const copy = await clean(res.clone());
+            const cache = await caches.open(VERSION);
+            await cache.put(PAGE_KEY, copy);
+          }
           return res;
-        })
-        .catch(() =>
-          caches.match('./index.html', { ignoreSearch: true })
-            .then((r) => r || caches.match('./', { ignoreSearch: true }))
-        )
+        } catch (err) {
+          const cached = await caches.match(PAGE_KEY);
+          if (cached) return cached;
+          throw err;
+        }
+      })()
     );
     return;
   }
@@ -48,8 +64,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.match(req).then((cached) => {
       const network = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
+        .then(async (res) => {
+          if (res && res.ok && !res.redirected) {
             const copy = res.clone();
             caches.open(VERSION).then((c) => c.put(req, copy));
           }
