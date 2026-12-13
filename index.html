@@ -2329,7 +2329,7 @@ function bind(){
       extra.unusedDays=30;saveCfg();saveExtra();applyTheme();toast('رجّعت الإعدادات زي أول');render();
     };
     $('#saveLoc').onclick=()=>{cfg.city=$('#setCity').value.trim();cfg.unit=$('#unitSel').value;cfg.country=$('#ctrySel').value;saveCfg();toast('تمام، انحفظ');render()};
-    $('#saveImg').onclick=()=>{cfg.autoImg=$('#autoImgSel').value==='1';saveCfg();toast('تمام، انحفظ');render()};
+    if($('#saveImg'))$('#saveImg').onclick=()=>{cfg.autoImg=$('#autoImgSel').value==='1';saveCfg();toast('تمام، انحفظ');render()};
     if($('#brandChips'))$('#brandChips').onclick=e=>{const c=e.target.closest('[data-brand]');if(!c)return;const b=c.dataset.brand;let a=(cfg.brands||'').split(/[,،]\s*/).filter(Boolean);a=a.includes(b)?a.filter(x=>x!==b):[...a,b];cfg.brands=a.join('، ');saveCfg();c.classList.toggle('on')};
     let draftType=cfg.lockType||'num', draftLen=Number(cfg.pinLen)===4?4:6, draftNum='', draftPat=[], weakAck=false;
     const updNumDots=()=>{
