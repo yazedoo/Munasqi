@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://munsqi.pages.dev/sitemap.xml
