@@ -929,9 +929,13 @@ async function cloud(act){
     if(!confirm('تحفظ خزانتك الحالية بالسحابة؟ النسخة القديمة بتنستبدل.'))return;
     toast('جاري الرفع…');
     const items=[];
-    for(const {thumb,...i} of S.items)items.push({...i,image:i.image.length>150000?await squeeze(i.image,720,.75):i.image});
-    const r=await fetch(url,{method:'POST',headers:{...h,'Content-Type':'application/json','x-upsert':'true'},body:JSON.stringify({items,outfits:S.outfits})});
-    toast(r.ok?'انحفظت بالسحابة ✓':'ما قدرت أحفظ، جرّب مرة ثانية',!r.ok);
+    for(const {thumb,...i} of S.items)items.push({...i,image:i.image.length>60000?await squeeze(i.image,560,.7):i.image});
+    const outfits=[];
+    for(const o of S.outfits)outfits.push(o.image&&o.image.length>60000?{...o,image:await squeeze(o.image,560,.7)}:o);
+    const body=new Blob([JSON.stringify({items,outfits})]),LIMIT=5*1024*1024; // لازم يطابق حد المخزن في Supabase
+    if(body.size>LIMIT)return toast(`خزانتك أكبر من مساحتك السحابية (${Math.ceil(body.size*100/LIMIT)}٪). احذف كم قطعة وجرّب.`,1);
+    const r=await fetch(url,{method:'POST',headers:{...h,'Content-Type':'application/json','x-upsert':'true'},body});
+    toast(r.ok?`انحفظت بالسحابة ✓ استخدمت ${Math.ceil(body.size*100/LIMIT)}٪ من مساحتك`:'ما قدرت أحفظ، جرّب مرة ثانية',!r.ok);
   }else if(act==='load'){
     const r=await fetch(url,{headers:h,cache:'no-store'});
     if(!r.ok)return toast('ما لقيت نسخة محفوظة لحسابك',1);
