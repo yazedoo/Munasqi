@@ -1034,6 +1034,10 @@ async function gemini(model,body){
   let err;
   const token=PROXY?await accessToken():null;
   if(PROXY&&!token)throw new Error(session?'تأكد من النت وجرّب مرة ثانية':'سجّل دخولك بحساب Google أول (من الإعدادات)');
+  if(PROXY){
+    try{const allowed=await admRpc('dev_ai_can_use',{p_feature:'unclassified',p_estimated_tokens:0});if(!allowed)throw new Error('تم بلوغ الحد الشهري لخدمة الذكاء الاصطناعي');}
+    catch(e){if(e&&e.message==='تم بلوغ الحد الشهري لخدمة الذكاء الاصطناعي')throw e;}
+  }
   for(let n=0;n<4;n++){
     if(n)await sleep(2500*n+Math.random()*1000);
     let r;
@@ -1041,7 +1045,13 @@ async function gemini(model,body){
     catch{err=new Error('ما قدرنا نوصل لـ Google، تأكد من النت عندك');err.code=0;continue}
     const j=await r.json().catch(()=>({}));
     if(PROXY)showCredits(r.headers.get('x-percent-left'),r.headers.get('x-unlimited')==='1');
-    if(r.ok)return j;
+    if(r.ok){
+      if(PROXY&&j.usageMetadata){
+        const u=j.usageMetadata;
+        admRpc('record_ai_usage',{p_model:model,p_input_tokens:Number(u.promptTokenCount)||0,p_output_tokens:Number(u.candidatesTokenCount)||0,p_total_tokens:Number(u.totalTokenCount)||0,p_feature:'unclassified'}).catch(()=>{});
+      }
+      return j;
+    }
     if(PROXY&&(r.status===401||r.status===402)){
       if(r.status===401){setSession(null);render()}
       err=new Error(j.error?.message&&r.status===402?j.error.message:'انتهت جلستك، سجّل دخولك مرة ثانية');err.code=r.status;break;
@@ -2909,6 +2919,39 @@ function admUserDetail(d,mine){
   <h3>آخر دخول</h3>${rec.length?rec.map(r=>`<div class="card" style="margin:8px 0;padding:12px;font-size:13px">${admTime(r.created_at)} · ${admDev(r)}</div>`).join(''):'<p class="sub">ما فيه دخول مسجّل لهذا الحساب بعد.</p>'}
   <div class="acts" style="margin-top:14px"><button class="btn sm" data-act="mail">نسخ الإيميل</button><button class="btn sm" data-act="id">نسخ المعرّف</button>${mine?'':`<button class="btn sm danger" data-act="ban" data-to="${d.banned?0:1}">${d.banned?'فك الحظر':'حظر'}</button><button class="btn sm danger" data-act="del">حذف الحساب</button>`}</div>`;
 }
+
+// ====== مركز التحكم المتقدم: يعتمد على RPC محمية تُنشأ عبر ملف SQL المرفق ======
+function admAdvancedHome(){
+ return `<h3 style="margin-top:14px">مركز التحكم المتقدم</h3>
+ <p class="sub">هذه الأدوات مستقلة عن إدارة المستخدمين والأرصدة والإعلانات والصيانة والبلاغات والزيارات.</p>
+ <div class="card"><h3>١. Feature Flags</h3><p class="sub">حفظ أعلام الميزات ونطاقها. يلزم استدعاء dev_feature_is_enabled داخل نقطة تنفيذ الميزة على الخادم لتطبيق المنع فعلياً.</p>
+ <input id="ffKey" placeholder="معرّف الميزة مثل outfit_ai" style="width:100%;margin:5px 0">
+ <input id="ffLabel" placeholder="اسم وصفي للميزة" style="width:100%;margin:5px 0">
+ <select id="ffScope" style="width:100%;margin:5px 0"><option value="all">الجميع</option><option value="users">مستخدمون محددون</option><option value="group">مجموعة</option></select>
+ <input id="ffTarget" placeholder="معرّفات المستخدمين مفصولة بفواصل أو اسم المجموعة" style="width:100%;margin:5px 0">
+ <label><input type="checkbox" id="ffEnabled" checked> الميزة مفعّلة</label>
+ <button class="btn primary" id="ffSave">حفظ العلم</button><div id="ffList" class="sub" style="margin-top:10px">جارٍ التحميل…</div></div>
+ <div class="card"><h3>٢. سجل عمليات المطوّر</h3><p class="sub">تسجيل التغييرات مع الحساب والتوقيت والقيم السابقة واللاحقة. التراجع متاح فقط للتغييرات التي يدعمها الخادم.</p><button class="btn" id="auditLoad">تحديث السجل</button><div id="auditList" class="sub"></div></div>
+ <div class="card"><h3>٣. الأدوار والصلاحيات (RBAC)</h3><p class="sub">المالك فقط يستطيع منح دور المالك أو تغيير أدوار المدراء. لا تمنح صلاحية المالك إلا لحساب موثوق.</p>
+ <input id="rbEmail" type="email" placeholder="بريد الحساب" style="width:100%;margin:5px 0">
+ <select id="rbRole" style="width:100%;margin:5px 0"><option value="manager">مدير</option><option value="assistant">مساعد</option><option value="viewer">مراقب</option><option value="owner">مالك التطبيق</option></select>
+ <button class="btn primary" id="rbSave">تعيين الدور</button><div id="rbList" class="sub"></div></div>
+ <div class="card"><h3>٤. تكاليف Gemini</h3><p class="sub">يعرض التوكنز الواردة والصادرة حسب الميزة والمستخدم. التكلفة تقديرية. حد الخدمة يُفحص عبر dev_ai_can_use قبل إرسال طلب Gemini.</p>
+ <input id="aiRateIn" type="number" min="0" step="0.000001" placeholder="سعر مليون توكن إدخال بالدولار" style="width:100%;margin:5px 0">
+ <input id="aiRateOut" type="number" min="0" step="0.000001" placeholder="سعر مليون توكن إخراج بالدولار" style="width:100%;margin:5px 0">
+ <button class="btn" id="aiRateSave">حفظ أسعار التقدير</button>
+ <input id="aiLimitFeature" placeholder="معرّف الخدمة مثل outfit_ai" style="width:100%;margin:8px 0 5px">
+ <input id="aiLimitTokens" type="number" min="0" placeholder="الحد الشهري بالتوكن (0 = بلا حد)" style="width:100%;margin:5px 0">
+ <button class="btn" id="aiLimitSave">حفظ حد الخدمة</button><button class="btn" id="aiLoad">عرض الاستهلاك</button><div id="aiList" class="sub"></div></div>
+ <div class="card"><h3>٥. صحة الخدمات</h3><p class="sub">فحص اتصال Supabase وCloudflare من المتصفح. فحص الخدمات الخارجية يتطلب عنوان فحص متاحاً من الخادم؛ لا يُعدّ نجاح الاتصال دليلاً على سلامة جميع وظائف الخدمة.</p><button class="btn" id="healthRun">فحص الآن</button><div id="healthList" class="sub"></div></div>
+ <div class="card"><h3>٦. الإعدادات العامة عن بُعد</h3><p class="sub">تُخزّن كإعدادات عامة مستقلة، ولا تستبدل مفاتيح الأسرار أو الإعدادات المحلية الحساسة.</p>
+ <input id="cfgKey" placeholder="مفتاح الإعداد" style="width:100%;margin:5px 0"><textarea id="cfgVal" rows="3" placeholder="القيمة النصية أو JSON" style="width:100%"></textarea><button class="btn primary" id="cfgSave">حفظ الإعداد</button><div id="cfgList" class="sub"></div></div>
+ <div class="card"><h3>٧. إدارة الإصدارات</h3><input id="relVersion" placeholder="رقم الإصدار مثل 1.4.0" style="width:100%;margin:5px 0"><input id="relPercent" type="number" min="0" max="100" value="10" placeholder="نسبة الإطلاق" style="width:100%;margin:5px 0"><input id="relMin" placeholder="أقل إصدار مسموح (اختياري)" style="width:100%;margin:5px 0"><label><input type="checkbox" id="relForce"> فرض التحديث</label><button class="btn primary" id="relSave">نشر سياسة الإصدار</button><div id="relList" class="sub"></div></div>
+ <div class="card"><h3>٨. النسخ الاحتياطية</h3><p class="sub">يعرض سجل النسخ الذي تسجله خدمة النسخ. الجدولة التلقائية تحتاج Cron/Edge Function مع صلاحيات تخزين مناسبة؛ لا يمكن للمتصفح تنفيذها بعد إغلاقه.</p><input id="bakSchedule" placeholder="جدولة مثل daily أو weekly" style="width:100%;margin:5px 0"><button class="btn" id="bakScheduleSave">حفظ إعداد الجدولة</button><button class="btn" id="bakLoad">عرض سجل النسخ</button><div id="bakList" class="sub"></div></div>
+ <div class="card"><h3>٩. مركز الطوارئ</h3><p class="sub">إيقاف خدمات محددة فوراً. لا يوقف التطبيق بالكامل، ويجب أن تتحقق نقاط الخدمة من حالة الطوارئ على الخادم أيضاً.</p>
+ <input id="emKey" placeholder="معرّف الخدمة أو الميزة" style="width:100%;margin:5px 0"><input id="emReason" placeholder="سبب الإيقاف" style="width:100%;margin:5px 0"><button class="btn danger" id="emOn">إيقاف فوري</button><button class="btn" id="emOff">إعادة التشغيل</button><div id="emList" class="sub"></div></div>`;
+}
+
 function admTools(c){
   c=c||{};const ann=c.announcement||'',mt=c.maintenance||'';
   return `<h3 style="margin-top:14px">إعلان لكل المستخدمين</h3><p class="sub">يطلع لهم كشريط فوق التطبيق مرة وحدة ويقدرون يغلقونه.</p><textarea id="annT" maxlength="280" rows="3" style="width:100%">${esc(ann)}</textarea><div class="acts" style="margin-top:10px"><button class="btn primary" id="annPub" style="margin:0;flex:1">نشر</button><button class="btn" id="annOff">إيقاف الإعلان</button></div>
@@ -2925,14 +2968,18 @@ async function admRpc(fn,body){
 }
 // keepTab: عند التحديث نبقى في نفس التبويب، واللوحة القديمة تبقى ظاهرة لين تجهز الجديدة (بدون وميض)
 async function adminPanel(keepTab){
-  let st;try{st=await admRpc('admin_stats')}catch(e){return e&&(e.status===401||e.status===403)?'denied':'error'}
+  let st,rbacOnly=false;
+  try{st=await admRpc('admin_stats')}catch(e){
+    try{const role=await admRpc('dev_role');if(!['owner','manager','assistant','viewer'].includes(role))return e&&(e.status===401||e.status===403)?'denied':'error';st={};rbacOnly=true}
+    catch{return e&&(e.status===401||e.status===403)?'denied':'error'}
+  }
   const old=$('#adminP'),sc=old?old.scrollTop:0;
   A.d=st;A.u=[];A.uTotal=0;
-  if(keepTab)A.tab=keepTab;else{A.tab='ov';A.q='';A.f='all'}
+  if(keepTab)A.tab=keepTab;else{A.tab=rbacOnly?'advanced':'ov';A.q='';A.f='all'}
   const me=String(userInfo().email||'').toLowerCase();
   const P=document.createElement('div');P.id='adminP';
   P.style.cssText='position:fixed;inset:0;z-index:120;background:var(--bg);color:var(--tx);overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 28px)';
-  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px;overflow-x:auto"><button data-t="ov">نظرة عامة</button><button data-t="act">النشاط</button><button data-t="us">المستخدمون</button><button data-t="cr">الرصيد</button><button data-t="vis">الزوار</button><button data-t="rep">البلاغات</button><button data-t="tools">أدوات</button></div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admBody"></div></div>`;
+  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px;overflow-x:auto"><button data-t="ov">نظرة عامة</button><button data-t="act">النشاط</button><button data-t="us">المستخدمون</button><button data-t="cr">الرصيد</button><button data-t="vis">الزوار</button><button data-t="rep">البلاغات</button><button data-t="tools">أدوات</button><button data-t="advanced">التحكم المتقدم</button></div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admBody"></div></div>`;
   document.body.appendChild(P);
   if(old)old.remove();
   const body=$('#admBody',P);
@@ -3024,6 +3071,31 @@ async function adminPanel(keepTab){
       body.querySelectorAll('[data-i]').forEach(c=>c.onclick=()=>{const u=d.users[c.dataset.i];$('#crE',P).value=u.email||'';$('#crU',P).value=u.custom??'';$('#crV',P).checked=u.unlimited;$('#crE',P).scrollIntoView({block:'center'})});
       $('#crSave',P).onclick=async()=>{const m=Number($('#crM',P).value),n=Number($('#crD',P).value);if(!(m>0&&n>0))return msg('اكتب أرقام أكبر من صفر');try{await admRpc('admin_set_limits',{p_monthly:m,p_daily:n,p_ai_off:$('#crOff',P).checked});msg('انحفظت الحدود')}catch{msg('ما تمت العملية')}};
       $('#crUser',P).onclick=async()=>{const email=$('#crE',P).value.trim(),v=$('#crU',P).value.trim();if(!email)return msg('اكتب الإيميل');try{const ok=await admRpc('admin_set_user',{p_email:email,p_monthly:v===''?null:Number(v),p_unlimited:$('#crV',P).checked,p_reset:$('#crR',P).checked});if(!ok)return msg('ما لقيت هذا الإيميل');await show();msg('تم')}catch{msg('ما تمت العملية')}};
+
+    }else if(A.tab==='advanced'){
+      body.innerHTML=admAdvancedHome();
+      const call=async(fn,args)=>admRpc(fn,args||{});
+      const out=(id,v)=>{const e=$('#'+id,P);if(e)e.innerHTML=v};
+      const rows=(arr,fmt)=>Array.isArray(arr)&&arr.length?arr.map(fmt).join(''):'<p class="sub">لا توجد بيانات.</p>';
+      const loadFlags=async()=>{try{const d=await call('dev_flags_list');out('ffList',rows(d,x=>`<div class="card" style="margin:6px 0;padding:9px">${esc(x.flag_key)} · ${x.enabled?'🟢 مفعّلة':'🔴 متوقفة'} · ${esc(x.scope||'all')}</div>`))}catch{out('ffList','تعذر التحميل. تأكد من تثبيت SQL.') }};
+      const loadRoles=async()=>{try{const d=await call('dev_roles_list');out('rbList',rows(d,x=>`<div style="margin:6px 0"><bdi dir="ltr">${esc(x.email||x.user_id)}</bdi> · ${esc(x.role)}</div>`))}catch{out('rbList','تعذر تحميل الأدوار.') }};
+      const loadCfg=async()=>{try{const d=await call('dev_settings_list');out('cfgList',rows(d,x=>`<div style="margin:6px 0"><b>${esc(x.setting_key)}</b>: ${esc(JSON.stringify(x.setting_value))}</div>`))}catch{out('cfgList','تعذر تحميل الإعدادات.') }};
+      const loadReleases=async()=>{try{const d=await call('dev_releases_list');out('relList',rows(d,x=>`<div class="card" style="margin:6px 0;padding:9px">v${esc(x.version)} · إطلاق ${Number(x.rollout_percent)}٪ · ${x.force_update?'إجباري':'تدريجي'} · ${esc(x.status)}</div>`))}catch{out('relList','تعذر تحميل الإصدارات.') }};
+      const loadEmergency=async()=>{try{const d=await call('dev_emergency_list');out('emList',rows(d,x=>`<div style="margin:6px 0">${esc(x.service_key)} · ${x.disabled?'🔴 متوقف':'🟢 يعمل'} · ${esc(x.reason||'')}</div>`))}catch{out('emList','تعذر تحميل حالة الطوارئ.') }};
+      loadFlags();loadRoles();loadCfg();loadReleases();loadEmergency();
+      $('#ffSave',P).onclick=async()=>{const k=$('#ffKey',P).value.trim();if(!/^[a-z0-9_.-]{2,80}$/i.test(k))return msg('اكتب معرّف ميزة صالحاً');try{await call('dev_flag_set',{p_key:k,p_label:$('#ffLabel',P).value.trim(),p_enabled:$('#ffEnabled',P).checked,p_scope:$('#ffScope',P).value,p_targets:$('#ffTarget',P).value.split(',').map(x=>x.trim()).filter(Boolean)});msg('تم حفظ العلم');loadFlags()}catch{msg('رفض الخادم العملية أو تعذر الاتصال')}};
+      $('#auditLoad',P).onclick=async()=>{try{const d=await call('dev_audit_list');out('auditList',rows(d,x=>`<div class="card" style="margin:7px 0;padding:9px"><b>${esc(x.action)}</b> · ${esc(x.actor_email||'—')}<div class="sub">${admTime(x.created_at)} · ${esc(x.entity_type||'')}</div><div style="word-break:break-word">${esc(JSON.stringify(x.details||{}))}</div>${x.reversible?`<button class="btn sm" data-undo="${esc(x.id)}">تراجع آمن</button>`:''}</div>`));body.querySelectorAll('[data-undo]').forEach(b=>b.onclick=async()=>{if(!confirm('تأكيد التراجع عن هذا التغيير؟'))return;try{await call('dev_audit_undo',{p_audit_id:b.dataset.undo});msg('تم تنفيذ التراجع');$('#auditLoad',P).click()}catch{msg('لا يمكن التراجع عن هذا السجل أو لا تملك الصلاحية')}})}catch{out('auditList','تعذر تحميل السجل.') }};
+      $('#rbSave',P).onclick=async()=>{const email=$('#rbEmail',P).value.trim();if(!email)return msg('اكتب البريد');try{await call('dev_role_set',{p_email:email,p_role:$('#rbRole',P).value});msg('تم تحديث الدور');loadRoles()}catch{msg('رفض الخادم تغيير الدور')}}; 
+      $('#aiLoad',P).onclick=async()=>{try{const d=await call('dev_ai_costs');out('aiList',rows(d,x=>`<div class="card" style="margin:6px 0;padding:9px"><b>${esc(x.feature_key||'غير مصنّف')}</b><div class="sub"><bdi dir="ltr">${esc(x.email||'مستخدم')}</bdi> · إدخال ${nf(x.input_tokens)} · إخراج ${nf(x.output_tokens)} · تقدير $${Number(x.estimated_usd||0).toFixed(5)}</div></div>`))}catch{out('aiList','تعذر تحميل الاستهلاك. يسجل النظام الطلبات بعد تثبيت SQL وتفعيل PROXY.')}};
+      $('#aiRateSave',P).onclick=async()=>{try{await call('dev_ai_rates_set',{p_input_per_million:Number($('#aiRateIn',P).value)||0,p_output_per_million:Number($('#aiRateOut',P).value)||0});msg('تم حفظ أسعار التقدير')}catch{msg('تعذر حفظ الأسعار')}};
+      $('#aiLimitSave',P).onclick=async()=>{const k=$('#aiLimitFeature',P).value.trim(),n=Number($('#aiLimitTokens',P).value);if(!k||!Number.isFinite(n)||n<0)return msg('تحقق من اسم الخدمة والحد');try{await call('dev_ai_service_limit_set',{p_feature:k,p_monthly_limit:n});msg('تم حفظ حد الخدمة')}catch{msg('تعذر حفظ حد الخدمة')}};
+      $('#healthRun',P).onclick=async()=>{const el=$('#healthList',P);el.textContent='جارٍ الفحص…';const checks=[['Supabase',SUPA+'/auth/v1/health'],['Cloudflare','https://www.cloudflare.com/cdn-cgi/trace']];const result=[];for(const [name,url] of checks){try{const r=await fetch(url,{method:'GET',mode:'cors',cache:'no-store'});result.push(name+': '+(r.ok?'متصل':'استجابة '+r.status))}catch{result.push(name+': تعذر التحقق من المتصفح')}}el.textContent=result.join(' · ');try{await call('dev_health_report',{p_checks:result.map(x=>({result:x,checked_at:new Date().toISOString()}))})}catch{}};
+      $('#cfgSave',P).onclick=async()=>{const k=$('#cfgKey',P).value.trim();if(!k)return msg('اكتب مفتاح الإعداد');let v=$('#cfgVal',P).value;try{v=JSON.parse(v)}catch{}try{await call('dev_setting_set',{p_key:k,p_value:v});msg('تم حفظ الإعداد');loadCfg()}catch{msg('تعذر حفظ الإعداد')}};
+      $('#relSave',P).onclick=async()=>{const v=$('#relVersion',P).value.trim(),n=Number($('#relPercent',P).value);if(!v||n<0||n>100)return msg('تحقق من الإصدار والنسبة');try{await call('dev_release_set',{p_version:v,p_rollout:n,p_min_version:$('#relMin',P).value.trim()||null,p_force:$('#relForce',P).checked});msg('تم نشر سياسة الإصدار');loadReleases()}catch{msg('تعذر نشر الإصدار')}};
+      $('#bakScheduleSave',P).onclick=async()=>{try{await call('dev_backup_schedule_set',{p_schedule:$('#bakSchedule',P).value.trim()});msg('تم حفظ إعداد الجدولة')}catch{msg('يلزم إعداد خدمة الجدولة في الخادم أولاً')}};
+      $('#bakLoad',P).onclick=async()=>{try{const d=await call('dev_backups_list');out('bakList',rows(d,x=>`<div style="margin:6px 0">${admTime(x.created_at)} · ${esc(x.status)} · ${esc(x.backup_type||'')}</div>`))}catch{out('bakList','لا يوجد سجل أو لم تُربط خدمة النسخ بعد.')}};
+      const emergency=async(disabled)=>{const k=$('#emKey',P).value.trim();if(!k)return msg('اكتب معرّف الخدمة');if(disabled&&!confirm('إيقاف الخدمة المحددة فوراً؟'))return;try{await call('dev_emergency_set',{p_key:k,p_disabled:disabled,p_reason:$('#emReason',P).value.trim()});msg(disabled?'تم تفعيل الإيقاف':'تمت إعادة التشغيل');loadEmergency()}catch{msg('رفض الخادم العملية')}};
+      $('#emOn',P).onclick=()=>emergency(true);$('#emOff',P).onclick=()=>emergency(false);
     }else{
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
       let c={};
