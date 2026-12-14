@@ -951,6 +951,25 @@ document.addEventListener('click',async e=>{
   b.disabled=true;try{await cloud(b.dataset.cloud)}catch{toast('تأكد من النت وجرّب مرة ثانية',1)}finally{b.disabled=false}
 });
 
+// ====== رسائل المستخدمين وأخطاء التطبيق (تظهر في لوحة المطوّر) ======
+async function report(kind,text){
+  if(!/^https:$/.test(location.protocol))return false;
+  const h={apikey:SUPA_KEY,'Content-Type':'application/json',Prefer:'return=minimal'};
+  const t=session&&await accessToken();if(t)h.Authorization='Bearer '+t;
+  const r=await fetch(SUPA+'/rest/v1/reports',{method:'POST',headers:h,body:JSON.stringify({kind,text:String(text).slice(0,600),info:(devPlatform()+' '+screen.width+'x'+screen.height).slice(0,120)})});
+  return r.ok;
+}
+let errSent=0;const errSeen=new Set();
+function logErr(m){m=String(m||'').slice(0,600);if(!m||errSent>=3||errSeen.has(m))return;errSeen.add(m);errSent++;report('err',m).catch(()=>{})}
+addEventListener('error',e=>logErr(e.message&&e.message+' @'+e.lineno));
+addEventListener('unhandledrejection',e=>logErr(e.reason?.message||e.reason));
+document.addEventListener('click',async e=>{
+  if(!e.target.closest('[data-fb]'))return;
+  const t=prompt('اكتب ملاحظتك أو المشكلة اللي واجهتك:');if(!t||!t.trim())return;
+  let ok=false;try{ok=await report('msg',t.trim())}catch{}
+  toast(ok?'وصلت للمطوّر، شكراً 🤍':'ما قدرت أرسلها، جرّب بعد شوي',!ok);
+});
+
 // ====== عدّاد الزيارات (مجهول: رقم عشوائي بدون اسم أو بريد) ======
 const visitorId=(()=>{try{let v=localStorage.getItem('vid');if(!v){v=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);localStorage.setItem('vid',v)}return v}catch{return 'na'}})();
 function devPlatform(){
@@ -962,6 +981,11 @@ function track(ev){
   try{
     const h={apikey:SUPA_KEY,'Content-Type':'application/json',Prefer:'return=minimal'};
     const row={visitor_id:visitorId,event:ev,signed_in:!!session,standalone:!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches),lang:String(navigator.language||'').slice(0,12),platform:devPlatform()};
+    const ua=navigator.userAgent||'';
+    row.browser=/Snapchat/.test(ua)?'Snapchat':/Instagram/.test(ua)?'Instagram':/TikTok|musical_ly/.test(ua)?'TikTok':/Edg/.test(ua)?'Edge':/CriOS|Chrome/.test(ua)?'Chrome':/Firefox|FxiOS/.test(ua)?'Firefox':/Safari/.test(ua)?'Safari':'Other';
+    row.screen=screen.width+'x'+screen.height;
+    try{row.tz=Intl.DateTimeFormat().resolvedOptions().timeZone.slice(0,60)}catch{}
+    try{const f=document.referrer&&new URL(document.referrer).hostname;if(f&&f!==location.hostname)row.source=f.slice(0,80)}catch{}
     // تسجيل الدخول فقط يُربط بالحساب؛ الزيارات العادية تبقى مجهولة
     if(ev==='login'&&session){const id=userInfo().id;if(id){h.Authorization='Bearer '+session.access_token;row.user_id=id}}
     fetch(SUPA+'/rest/v1/app_events',{method:'POST',keepalive:true,headers:h,body:JSON.stringify(row)}).catch(()=>{});
@@ -2068,7 +2092,7 @@ function settings(){
   const rows=[['guide','book','دليل الاستخدام',''],...(PROXY?[]:[['api','key','مفتاح Gemini والنماذج',cfg.key?'مفعّل':'غير مضاف']]),['me','user','معلوماتي',cfg.gender||''],['style','spark','شخصية المنسق والذوق',pName],['brands','tag','العلامات التجارية المفضلة',cfg.brands?'محددة':''],['closet','hang','الخزانة والتجربة الافتراضية',''],['loc','sun','الطقس والوحدات',cfg.unit==='F'?'°ف':'°م'],['img','image','الصور والتكلفة',cfg.autoImg===false?'مجاني':'ذكاء اصطناعي'],['lang','globe','اللغة (language)',EN()?'English':'العربية'],['look','palette','المظهر والألوان',{dark:'داكن',light:'فاتح',system:'حسب الجهاز'}[cfg.mode]||''],['priv','lock','الخصوصية والقفل',cfg.pinHash?'مفعّل':'غير مفعّل'],['data','db','النسخة الاحتياطية والبيانات',''],['features','spark','ميزات إضافية',''],['about','info','حول التطبيق','']].filter(r=>!(NOIMG&&r[0]==='img')&&!(LITE&&['guide','closet','features'].includes(r[0])));
   const en=EN(),back=LTR()?'‹':'›',fwd=LTR()?'›':'‹';
   const title=(rows.find(r=>r[0]===page)||[])[2]||'';
-  return `<div class="${page?'hide':''}"><h1>الإعدادات</h1><p class="sub">بياناتك على جوالك، وما تنرفع للسحابة إلا إذا ضغطت «احفظ».</p><div style="margin-bottom:14px">${accountCard()}</div><div class="slist">${rows.map(r=>`<button class="srow" data-sp-go="${r[0]}"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS[r[1]]}</svg></span><span class="sl">${r[2]}</span><span class="sv">${r[3]}</span><span class="sc">${fwd}</span></button>`).join('')}</div></div>
+  return `<div class="${page?'hide':''}"><h1>الإعدادات</h1><p class="sub">بياناتك على جوالك، وما تنرفع للسحابة إلا إذا ضغطت «احفظ».</p><div style="margin-bottom:14px">${accountCard()}<button class="btn sm" data-fb style="width:100%;margin-top:10px">✉️ أرسل ملاحظة أو مشكلة للمطوّر</button></div><div class="slist">${rows.map(r=>`<button class="srow" data-sp-go="${r[0]}"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS[r[1]]}</svg></span><span class="sl">${r[2]}</span><span class="sv">${r[3]}</span><span class="sc">${fwd}</span></button>`).join('')}</div></div>
   ${rows.map(r=>`<section class="${page===r[0]?'':'hide'}">${page===r[0]?`<div class="shead"><button class="btn sm" data-sp-back aria-label="رجوع">${back}</button><b>${title}</b></div>`:''}${(G[r[0]]||[]).join('')}</section>`).join('')}`;
 }
 function settingsAll(){
@@ -2721,7 +2745,7 @@ async function visualShoppingAssist(){
 
 const APP_VER='2.2';
 if(top!==self){document.documentElement.style.display='none';try{top.location.href=location.href}catch{}}
-const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك، ولو ضغطت «احفظ بالسحابة» تنحفظ نسخة خاصة بحسابك.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ اسمك وبريدك ومعرّف حسابك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك، ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك، ويقدر مطوّر التطبيق يشوف كل هذا لإدارة الخدمة. خزانتك وصورك ما ترتبط بالحساب.</li><li>نسجّل عدد الزيارات وتسجيلات الدخول بشكل مجهول (رقم عشوائي على جهازك، بدون اسم أو بريد أو محتوى خزانتك) عشان نعرف كم واحد يستخدم التطبيق.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
+const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك، ولو ضغطت «احفظ بالسحابة» تنحفظ نسخة خاصة بحسابك.</li><li>لو صار خطأ في التطبيق أو أرسلت ملاحظة، توصل للمطوّر مع نوع جهازك (وحسابك لو مسجّل).</li><li>نسجّل عن كل زيارة: نوع الجهاز والمتصفح ومقاس الشاشة واللغة والمنطقة الزمنية والموقع اللي جيت منه، عشان نحسّن التطبيق.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ اسمك وبريدك ومعرّف حسابك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك، ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك، ويقدر مطوّر التطبيق يشوف كل هذا لإدارة الخدمة. خزانتك وصورك ما ترتبط بالحساب.</li><li>نسجّل عدد الزيارات وتسجيلات الدخول بشكل مجهول (رقم عشوائي على جهازك، بدون اسم أو بريد أو محتوى خزانتك) عشان نعرف كم واحد يستخدم التطبيق.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
 // ====== الخصوصية والشروط ======
 const LEGAL={
  privacy:`<h2 style="margin-top:0">خصوصيتك عندنا غالية 🤍</h2>
@@ -2908,7 +2932,7 @@ async function adminPanel(keepTab){
   const me=String(userInfo().email||'').toLowerCase();
   const P=document.createElement('div');P.id='adminP';
   P.style.cssText='position:fixed;inset:0;z-index:120;background:var(--bg);color:var(--tx);overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 28px)';
-  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px"><button data-t="ov">نظرة عامة</button><button data-t="act">النشاط</button><button data-t="us">المستخدمون</button><button data-t="cr">الرصيد</button><button data-t="tools">أدوات</button></div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admBody"></div></div>`;
+  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px;overflow-x:auto"><button data-t="ov">نظرة عامة</button><button data-t="act">النشاط</button><button data-t="us">المستخدمون</button><button data-t="cr">الرصيد</button><button data-t="vis">الزوار</button><button data-t="rep">البلاغات</button><button data-t="tools">أدوات</button></div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admBody"></div></div>`;
   document.body.appendChild(P);
   if(old)old.remove();
   const body=$('#admBody',P);
@@ -2937,6 +2961,7 @@ async function adminPanel(keepTab){
     let d;try{d=await admRpc('admin_user_detail',{p_user:uid})}catch{body.innerHTML='';A.tab='us';await show();msg('ما قدرت أفتح بيانات الحساب');return}
     if(!d){A.tab='us';await show();msg('الحساب غير موجود');return}
     body.innerHTML=admUserDetail(d,String(d.email||'').toLowerCase()===me);
+    admRpc('admin_user_extra',{p_user:uid}).then(x=>{if(body.querySelector('#admBack'))body.insertAdjacentHTML('beforeend',`<h3>الاستخدام</h3><div class="card" style="font-size:13.5px;line-height:2"><div>توكن هذا الشهر: <b>${nf(x.month_tokens)}</b></div><div>توكن من البداية: <b>${nf(x.all_tokens)}</b></div><div>عدد الزيارات المرتبطة بأجهزته: <b>${nf(x.visits)}</b></div><div>نسخة السحابة: <b>${x.backup_bytes?(x.backup_bytes/1048576).toFixed(1)+' ميقا · '+admTime(x.backup_at):'ما حفظ'}</b></div><div>المتصفح والشاشة: <b>${esc([x.browser,x.screen,x.tz].filter(Boolean).join(' · ')||'—')}</b></div></div>`)}).catch(()=>{});
     $('#admBack',P).onclick=()=>{A.tab='us';show()};
     body.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{
       const k=b.dataset.act;
@@ -2971,6 +2996,22 @@ async function adminPanel(keepTab){
       $('#admF',P).onclick=e=>{const c=e.target.closest('[data-f]');if(!c)return;A.f=c.dataset.f;P.querySelectorAll('#admF .chip').forEach(x=>x.classList.toggle('on',x===c));loadUsers(true)};
       $('#admList',P).onclick=e=>{const c=e.target.closest('[data-uid]');if(c)openUser(c.dataset.uid)};
       paint();if(!A.u.length)loadUsers(true);
+    }else if(A.tab==='rep'){
+      body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
+      let d;try{d=await admRpc('admin_reports')}catch{body.innerHTML='';msg('ما قدرت أجيب البلاغات، تأكد إنك شغّلت reports.sql');return}
+      if(A.tab!=='rep')return;
+      const list=(k,t)=>{const l=d.filter(r=>r.kind===k);return `<h3>${t} (${l.length})</h3>${l.map(r=>`<div class="card" style="margin:8px 0;padding:12px"><div style="white-space:pre-wrap;word-break:break-word">${esc(r.text)}</div><div class="sub" style="margin:6px 0;font-size:12px">${admTime(r.created_at)} · ${esc(r.email||'بدون حساب')} · ${esc(r.info||'')}</div><button class="btn sm" data-del="${Number(r.id)}">تم / حذف</button></div>`).join('')||'<p class="sub">ما فيه شي.</p>'}`};
+      body.innerHTML=list('msg','رسائل المستخدمين')+list('err','أخطاء التطبيق')+'<h3>للكل</h3><button class="btn sm danger" id="resetAll">تصفير استهلاك الجميع هذا الشهر</button>';
+      body.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{try{await admRpc('admin_del_report',{p_id:Number(b.dataset.del)});await show()}catch{msg('ما تمت العملية')}});
+      $('#resetAll',P).onclick=async()=>{if(!confirm('تصفّر استهلاك كل المستخدمين؟'))return;try{await admRpc('admin_reset_all');msg('تم التصفير')}catch{msg('ما تمت العملية')}};
+    }else if(A.tab==='vis'){
+      body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
+      let d;try{d=await admRpc('admin_visitors')}catch{body.innerHTML='';msg('ما قدرت أجيب الزوار، تأكد إنك شغّلت visitors.sql');return}
+      if(A.tab!=='vis')return;
+      const top=(t,l)=>`<h3>${t}</h3><div class="card">${admBars(l,r=>r.name,r=>r.n,r=>nf(r.n),110)}</div>`;
+      body.innerHTML=top('من وين جوا',d.sources)+top('المتصفحات',d.browsers)+top('المنطقة الزمنية',d.zones)+top('مقاس الشاشة',d.screens)+`<h3>آخر ١٠٠ زيارة</h3><button class="btn sm" id="visCsv">نسخ القائمة</button>${d.rows.map(r=>`<div class="card" style="margin:8px 0;padding:12px;font-size:12.5px;line-height:1.9"><b>${esc(r.email||'زائر '+String(r.visitor_id).slice(0,6))}</b><div class="sub" style="margin:0">${admTime(r.created_at)} · ${admDev(r)}<br>${esc([r.browser,r.screen,r.tz,r.source||'دخول مباشر'].filter(Boolean).join(' · '))}<br>عدد زياراته: ${nf(r.visits)}</div></div>`).join('')}`;
+      const cols=['created_at','email','visitor_id','platform','browser','screen','tz','lang','source','visits'];
+      $('#visCsv',P).onclick=async()=>msg(await copy([cols.join(',')].concat(d.rows.map(r=>cols.map(k=>'"'+String(r[k]??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"').join(','))).join('\n'))?'تم النسخ':'ما قدرت أنسخ');
     }else if(A.tab==='cr'){
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
       let d;try{d=await admRpc('admin_usage')}catch{body.innerHTML='';msg('ما قدرت أجيب الرصيد، تأكد إنك شغّلت admin.sql');return}
