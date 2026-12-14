@@ -476,6 +476,25 @@ button:active,.btn:active,.chip:active,.pal-card:active,.cbtn:active,summary:act
 .pl-numpad{max-width:310px;margin:0 auto;gap:6px}.pl-numpad button{height:48px;border-radius:14px;background:var(--card2);border:1px solid var(--line);color:var(--tx);font-size:19px;font-weight:700}.pl-numpad button:active{background:color-mix(in srgb,var(--gold) 18%,var(--card2))}.pl-numpad .fn{font-size:13px;color:var(--mut)}
 .pl-actions{display:flex;gap:10px;flex-wrap:wrap}.pl-actions .btn{flex:1;min-width:130px}.pl-biometric{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid var(--line);border-radius:16px;background:var(--card2)}.pl-biometric>div{min-width:0}.pl-biometric b{font-size:13px}.pl-biometric .btn{flex:none}.pl-current-recovery{font-size:11px;color:var(--mut);margin:8px 0 0;line-height:1.5}
 @media(max-width:390px){.privacy-lock-card{padding:13px}.pl-biometric{align-items:flex-start;flex-direction:column}.pl-biometric .btn{width:100%}}
+
+/* ===== واجهة الدخول بحساب Google ===== */
+.gbtn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:54px;padding:12px 18px;border-radius:16px;border:1px solid #dadce0;background:#fff;color:#1f1f1f;font:inherit;font-size:16px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.18),0 8px 22px rgba(0,0,0,.18);transition:transform .28s var(--ios-spring),box-shadow .28s var(--ios-ease),opacity .2s;-webkit-tap-highlight-color:transparent}
+.gbtn svg{width:22px;height:22px;flex:none}
+.gbtn:active{transform:scale(.97)}
+.gbtn:disabled{opacity:.8;cursor:default}
+.gbtn .gspin{display:none;width:20px;height:20px;border:2.5px solid #d5d8dd;border-top-color:#4285f4;border-radius:50%;animation:gspin .8s linear infinite}
+.gbtn.loading svg{display:none}
+.gbtn.loading .gspin{display:block}
+@keyframes gspin{to{transform:rotate(360deg)}}
+#login{position:fixed;inset:0;z-index:97;overflow:auto;background:radial-gradient(ellipse at 50% 18%,color-mix(in srgb,var(--gold) 20%,var(--bg)),var(--bg) 64%);padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 24px);color:var(--tx)}
+#login .lg-wrap{max-width:420px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:18px;text-align:center;animation:lgIn .5s var(--ios-spring) both}
+@keyframes lgIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#login .lg-wrap{animation:none}}
+.lg-logo{width:86px;height:86px;margin:0 auto;border-radius:27px;display:flex;align-items:center;justify-content:center;font-size:42px;color:var(--on);background:linear-gradient(135deg,var(--gold2),var(--gold));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 14px 34px color-mix(in srgb,var(--gold) 32%,transparent)}
+.lg-list{display:flex;flex-direction:column;gap:13px;text-align:start;font-size:14.5px;line-height:1.6}
+.lg-list div{display:flex;gap:12px;align-items:center}
+.lg-list span:first-child{font-size:20px;width:26px;text-align:center;flex:none}
+.acc-av{width:46px;height:46px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--on);background:linear-gradient(135deg,var(--gold2),var(--gold))}
 </style>
 </head>
 <body>
@@ -838,11 +857,11 @@ function setSession(t){
   try{session?localStorage.setItem('sbSession',JSON.stringify(session)):localStorage.removeItem('sbSession')}catch{}
 }
 // قراءة التوكن من الرابط بعد الرجوع من Google
-let authError='';
+let authError='',justSignedIn=false;
 (()=>{
   const h=new URLSearchParams(location.hash.slice(1));
   if(!h.get('access_token')&&!h.get('error'))return;
-  if(h.get('access_token'))setSession(Object.fromEntries(h));else authError='ما تم تسجيل الدخول، جرّب مرة ثانية';
+  if(h.get('access_token')){setSession(Object.fromEntries(h));justSignedIn=true}else authError='ما تم تسجيل الدخول، جرّب مرة ثانية';
   history.replaceState(null,'',location.pathname+location.search);
 })();
 const signIn=()=>location.assign(SUPA+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+'/'));
@@ -874,15 +893,46 @@ async function loadCredits(){
     if(r.ok){const j=await r.json();showCredits(j.daily_left,j.monthly_left,j.unlimited===true)}else creditsAt=0;
   }catch{creditsAt=0}
 }
+const GLOGO='<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+const gBtn=()=>`<button class="gbtn" data-auth="in">${GLOGO}<span class="gspin"></span><span>${LTR()?'Continue with Google':'المتابعة بحساب Google'}</span></button>`;
+function userInfo(){
+  try{
+    const b=session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+    const bin=atob(b+'='.repeat((4-b.length%4)%4));
+    const j=JSON.parse(new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0))));
+    const m=j.user_metadata||{};
+    return{email:j.email||m.email||'',name:m.full_name||m.name||''};
+  }catch{return{email:'',name:''}}
+}
 function accountCard(){
-  if(!session)return `<div class="card"><b>سجّل دخولك عشان ينسّق لك</b><p class="sub">التنسيق النصي مجاني، وملابسك تبقى على جوالك.</p><button class="btn primary" data-auth="in">الدخول بحساب Google</button></div>`;
+  if(!session)return `<div class="card"><div style="display:flex;align-items:center;gap:12px;margin-bottom:14px"><div class="acc-av">✦</div><div><b>سجّل دخولك عشان ينسّق لك</b><p class="sub" style="margin:2px 0 0;font-size:13px">التنسيق النصي مجاني، وملابسك تبقى على جوالك.</p></div></div>${gBtn()}</div>`;
   setTimeout(loadCredits);
-  return `<div class="card"><p id="creditsLine" style="margin:0 0 10px">${creditsText()}</p><button class="btn sm" data-auth="out">تسجيل الخروج</button></div>`;
+  const u=userInfo(),ini=esc(([...(u.name||u.email||'✦')][0]||'✦').toUpperCase());
+  return `<div class="card"><div style="display:flex;align-items:center;gap:12px"><div class="acc-av">${ini}</div><div style="min-width:0;flex:1"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.name||'حسابك')}</b>${u.email?`<div class="sub" style="margin:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><bdi dir="ltr">${esc(u.email)}</bdi></div>`:''}</div><button class="btn sm" data-auth="out">تسجيل الخروج</button></div><p id="creditsLine" class="sub" style="margin:12px 0 0">${creditsText()}</p></div>`;
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-auth]');if(!b)return;
-  if(b.dataset.auth==='in')signIn();else{setSession(null);render()}
+  if(b.dataset.auth==='in'){b.classList.add('loading');b.disabled=true;signIn()}else{setSession(null);render()}
 });
+// لو رجع المستخدم من صفحة Google بزر الرجوع، نرجّع الزر لحالته
+addEventListener('pageshow',e=>{if(e.persisted)document.querySelectorAll('.gbtn.loading').forEach(x=>{x.classList.remove('loading');x.disabled=false})});
+
+// ====== عدّاد الزيارات (مجهول: رقم عشوائي بدون اسم أو بريد) ======
+const visitorId=(()=>{try{let v=localStorage.getItem('vid');if(!v){v=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);localStorage.setItem('vid',v)}return v}catch{return 'na'}})();
+function track(ev){
+  if(!/^https?:$/.test(location.protocol)||location.hostname==='localhost')return;
+  try{
+    fetch(SUPA+'/rest/v1/app_events',{method:'POST',keepalive:true,
+      headers:{apikey:SUPA_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},
+      body:JSON.stringify({visitor_id:visitorId,event:ev,signed_in:!!session,standalone:!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)})
+    }).catch(()=>{});
+  }catch{}
+}
+// زيارة جديدة = فتح التطبيق بعد 30 دقيقة أو أكثر من آخر زيارة
+function trackVisit(){
+  try{const last=Number(localStorage.getItem('lastVisit')||0);if(Date.now()-last<30*60*1000)return;localStorage.setItem('lastVisit',Date.now())}catch{}
+  track('visit');
+}
 
 // ====== Gemini (مباشرة من المتصفح) ======
 const API='https://generativelanguage.googleapis.com/v1beta/models';
@@ -2125,6 +2175,7 @@ function settingsAll(){
       <button class="btn sm" data-legal="terms">شروط الاستخدام</button>
       <button class="btn sm" id="shareApp">💌 شارك التطبيق</button>
     </div>
+    <p class="sub" style="margin:14px 0 0;font-size:13px">${EN()?'Are you the developer? Sign in from <a href="#" data-adm-login style="color:var(--gold2);font-weight:700">here</a>':'هل أنت مطوّر؟ سجّل دخولك من <a href="#" data-adm-login style="color:var(--gold2);font-weight:700">هنا</a>'}</p>
   </div>
 
   <h2>اللغة</h2><div class="seg" id="lg" dir="ltr" style="flex-wrap:wrap;gap:2px;direction:ltr">${[['ar','العربية'],['en','English'],['fr','Français'],['es','Español'],['tr','Türkçe'],['ur','اردو']].map(([c,n])=>`<button data-nt data-l="${c}" style="flex:1 1 30%" class="${cfg.lang===c?'on':''}">${n}</button>`).join('')}</div>
@@ -2603,15 +2654,15 @@ async function visualShoppingAssist(){
 
 const APP_VER='2.2';
 if(top!==self){document.documentElement.style.display='none';try{top.location.href=location.href}catch{}}
-const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ معرّف حسابك وبريدك وعدّاد استهلاكك فقط، وخزانتك وصورك ما ترتبط بالحساب.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
+const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ معرّف حسابك وبريدك وعدّاد استهلاكك فقط، وخزانتك وصورك ما ترتبط بالحساب.</li><li>نسجّل عدد الزيارات وتسجيلات الدخول بشكل مجهول (رقم عشوائي على جهازك، بدون اسم أو بريد أو محتوى خزانتك) عشان نعرف كم واحد يستخدم التطبيق.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
 // ====== الخصوصية والشروط ======
 const LEGAL={
  privacy:`<h2 style="margin-top:0">خصوصيتك عندنا غالية 🤍</h2>
  <p class="sub">بدون تعقيد، هذا وش يصير ببياناتك بالضبط:</p>
  <h3>وين تنحفظ بياناتك؟</h3><p class="sub">خزانتك وصورك وإطلالاتك وتفضيلاتك كلها تنحفظ على جوالك بس، داخل المتصفح. ما نحفظ منها شي عندنا، وما نشوفها.</p>
- <h3>وش يطلع من جوالك؟</h3><p class="sub">• لما تطلب تحليل أو تنسيق، الصور والنصوص تمر عبر خدمة التطبيق وتروح لـ Google Gemini للمعالجة، وتنطبق عليها شروط Google.<br>• لو كتبت مدينتك للطقس، اسم المدينة يروح لخدمة Open-Meteo المجانية عشان تجيب الجو.<br>• غير كذا ما يطلع شي.</p>
+ <h3>وش يطلع من جوالك؟</h3><p class="sub">• لما تطلب تحليل أو تنسيق، الصور والنصوص تمر عبر خدمة التطبيق وتروح لـ Google Gemini للمعالجة، وتنطبق عليها شروط Google.<br>• لو كتبت مدينتك للطقس، اسم المدينة يروح لخدمة Open-Meteo المجانية عشان تجيب الجو.<br>• رقم عشوائي مجهول يُسجَّل عند فتح التطبيق وعند تسجيل الدخول، عشان نحسب عدد الزيارات.<br>• غير كذا ما يطلع شي.</p>
  
- <h3>بدون إعلانات ولا تتبّع</h3><p class="sub">ما فيه إعلانات ولا أدوات تحليل ولا كوكيز للتتبع.</p>
+ <h3>بدون إعلانات</h3><p class="sub">ما فيه إعلانات ولا كوكيز للتتبع ولا أدوات تحليل من أطراف خارجية. الشي الوحيد اللي نعدّه هو عدد الزيارات وتسجيلات الدخول، بشكل مجهول تماماً.</p>
  <h3>تبي تمسح كل شي؟</h3><p class="sub">من الإعدادات ← «النسخة الاحتياطية وإدارة البيانات» تقدر تمسح كل بياناتك بضغطة. وإذا مسحت بيانات المتصفح تروح الخزانة، فخذ نسخة احتياطية من وقت لوقت.</p>
  <h3>قفل الرمز</h3><p class="sub">القفل يخفي التطبيق عن اللي يمسك جوالك، لكنه ما يشفّر البيانات.</p>`,
  terms:`<h2 style="margin-top:0">كم شي نتفق عليه 🤝</h2>
@@ -2646,7 +2697,7 @@ function welcome(){
   document.body.appendChild(W);
   let st=0;const N=PROXY?6:7;
   const v={name:cfg.name||'',gender:cfg.gender||'',size:cfg.size||'',pants:cfg.pants||'',shoe:cfg.shoe||'',height:cfg.height||'',persona:cfg.persona,style:cfg.defaultStyle||'',avoid:cfg.avoidColors||'',city:cfg.city||''};
-  const finish=()=>{cfg.agreed=1;cfg.onboarded=1;saveCfg();applyTheme();W.remove();render({animateTab:true});toast(cfg.name?`حياك الله ${cfg.name} 🤍 جاهزين نبدأ`:'حياك الله 🤍 جاهزين نبدأ')};
+  const finish=()=>{cfg.agreed=1;cfg.onboarded=1;saveCfg();applyTheme();W.remove();render({animateTab:true});if(PROXY&&!session)loginScreen();else toast(cfg.name?`حياك الله ${cfg.name} 🤍 جاهزين نبدأ`:'حياك الله 🤍 جاهزين نبدأ')};
   const steps=[
    {h:()=>`<div style="font-size:42px;text-align:center">✦</div><h2 style="margin:0;text-align:center">يا هلا فيك في منسّقي 🤍</h2>
     <p class="sub" style="margin:0;text-align:center">أنا هنا أرتّب لك لبسك من خزانتك وأقترح لك إطلالات تناسب يومك. بسألك كم سؤال بسيط عشان أعرفك وأطلع لك لبس يشبهك، وما ياخذ منك إلا دقيقة.</p>
@@ -2701,6 +2752,71 @@ function welcome(){
     tr(W);
   };
   draw();
+}
+
+// ====== لوحة المشرف (مخفية؛ الحماية الفعلية في قاعدة البيانات مو هنا) ======
+document.addEventListener('click',e=>{
+  const a=e.target.closest('[data-adm-login]');if(!a)return;
+  e.preventDefault();adminEntry();
+});
+// دخول المطوّر: لو ما هو مسجّل نوديه لقوقل ونفتح اللوحة أول ما يرجع، وإلا نفتحها مباشرة
+async function adminEntry(){
+  const t=session?await accessToken():null;
+  if(!t){try{localStorage.setItem('admIntent','1')}catch{}signIn();return}
+  const r=await adminPanel();
+  if(r==='denied')toast('هذا الحساب ما عنده صلاحية المطوّر',1);
+  else if(r==='error')toast('ما قدرت أفتح اللوحة، تأكد من النت وجرّب مرة ثانية',1);
+}
+function adminHtml(d){
+  const nf=x=>Number(x||0).toLocaleString('en'),st=(v,l)=>`<div class="stat"><b>${nf(v)}</b><small>${l}</small></div>`;
+  const days=Array.isArray(d.daily)?d.daily:[],max=Math.max(1,...days.map(x=>Number(x.visits)||0));
+  const bars=days.length?days.map(x=>`<div style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin:7px 0"><span dir="ltr" style="width:44px;color:var(--mut)">${esc(String(x.day).slice(5))}</span><span style="flex:1;height:8px;border-radius:99px;background:var(--card2);overflow:hidden"><i style="display:block;height:100%;width:${Math.round((Number(x.visits)||0)/max*100)}%;background:linear-gradient(90deg,var(--gold),var(--gold2))"></i></span><span dir="ltr" style="width:92px;text-align:end">${nf(x.visits)} / ${nf(x.visitors)} / ${nf(x.logins)}</span></div>`).join(''):'<p class="sub" style="margin:0">ما فيه بيانات للحين.</p>';
+  return `<div style="max-width:560px;margin:0 auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">📊 إحصائيات منسّقي</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div>
+    <h3>الزيارات</h3><div class="statgrid">${st(d.visits_total,'إجمالي الزيارات')}${st(d.visitors_total,'زوار مختلفون')}${st(d.visits_24h,'زيارات آخر 24 ساعة')}${st(d.visits_7d,'زيارات آخر 7 أيام')}</div>
+    <h3>الحسابات</h3><div class="statgrid">${st(d.users_total,'حسابات مسجّلة')}${st(d.users_new_7d,'حسابات جديدة (7 أيام)')}${st(d.users_active_24h,'دخلوا آخر 24 ساعة')}${st(d.logins_total,'مرات تسجيل الدخول')}</div>
+    <div class="statgrid">${st(d.app_users,'يستخدمونه كتطبيق مثبّت')}</div>
+    <h3>آخر 14 يوم</h3><div class="card"><p class="sub" style="margin:0 0 6px;font-size:12px">زيارات / زوار / دخول</p>${bars}</div>
+  </div>`;
+}
+async function adminPanel(){
+  const old=$('#adminP');if(old)old.remove();
+  const t=await accessToken();if(!t)return'error';
+  try{
+    const r=await fetch(SUPA+'/rest/v1/rpc/admin_stats',{method:'POST',headers:{apikey:SUPA_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:'{}'});
+    if(r.status===401||r.status===403)return'denied';
+    if(!r.ok)return'error';
+    const d=await r.json();
+    const P=document.createElement('div');P.id='adminP';
+    P.style.cssText='position:fixed;inset:0;z-index:98;background:var(--bg);color:var(--tx);overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 28px)';
+    P.innerHTML=adminHtml(d);document.body.appendChild(P);
+    $('#admX',P).onclick=()=>P.remove();$('#admR',P).onclick=()=>adminPanel();
+    return'ok';
+  }catch(e){return'error'}
+}
+
+// ====== شاشة الدخول بحساب Google (كاملة) ======
+function loginScreen(){
+  if($('#login'))return;
+  const T=(a,e)=>LTR()?e:a,nm=cfg.name?esc(cfg.name):'';
+  const L=document.createElement('div');L.id='login';L.setAttribute('role','dialog');L.setAttribute('aria-modal','true');
+  L.innerHTML=`<div class="lg-wrap">
+    <div class="lg-logo">✦</div>
+    <div><h1 style="margin:0 0 8px;font-size:27px;line-height:1.4">${nm?T('حياك الله '+nm+' 🤍','Welcome '+nm+' 🤍'):T('حياك الله في منسّقي 🤍','Welcome to Munsqi 🤍')}</h1>
+    <p class="sub" style="margin:0;font-size:15px">${T('خلّصنا التعارف. باقي خطوة وحدة: سجّل دخولك بحساب Google وابدأ تنسّق لبسك.','All set. One last step: sign in with Google and start styling.')}</p></div>
+    ${authError?`<div class="note" style="margin:0;padding:12px;border-radius:14px;font-size:14px">${esc(authError)}</div>`:''}
+    <div class="card lg-list">
+      <div><span>✨</span><span>${T('إطلالات بالذكاء الاصطناعي حسب جوّك وذوقك','AI outfits matched to the weather and your taste')}</span></div>
+      <div><span>🔒</span><span>${T('خزانتك وصورك تبقى على جوالك','Your wardrobe and photos stay on your phone')}</span></div>
+      <div><span>⚡</span><span>${T('دخول بضغطة وحدة، بدون كلمة سر','One tap sign-in, no password')}</span></div>
+    </div>
+    ${gBtn()}
+    <p class="sub" style="margin:0;font-size:12.5px">${T('بالمتابعة أنت توافق على','By continuing you agree to our')} <a href="#" data-legal="privacy" style="color:var(--gold2);font-weight:700">${T('الخصوصية','Privacy')}</a> ${T('و','and')} <a href="#" data-legal="terms" style="color:var(--gold2);font-weight:700">${T('الشروط','Terms')}</a></p>
+    <button class="btn sm" id="lgSkip" style="align-self:center;background:transparent;box-shadow:none;border-color:transparent;color:var(--mut)">${T('لاحقاً','Later')}</button>
+  </div>`;
+  document.body.appendChild(L);
+  $('#lgSkip',L).onclick=()=>{cfg.loginSkipped=1;saveCfg();L.remove()};
+  tr(L);
 }
 
 // ====== وضع التجربة (بدون مفتاح، ما ينحفظ منه شي) ======
@@ -3081,8 +3197,11 @@ let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hid
   try{navigator.storage?.persist?.()}catch{}
   try{S.items=(await dbAll('items')).sort(byTime);S.outfits=await dbAll('outfits')}
   catch(e){toast('ما قدرنا نفتح التخزين: '+e.message,1)}
-  S.tab='home';render({animateTab:true});backfillThumbs();if(!cfg.agreed)welcome();storageCheck();
+  S.tab='home';render({animateTab:true});backfillThumbs();if(!cfg.agreed)welcome();else if(PROXY&&!session&&!cfg.loginSkipped)loginScreen();storageCheck();
   if(authError)toast(authError,1);
+  if(justSignedIn){toast('تم تسجيل الدخول ✓');track('login')}
+  trackVisit();
+  {let want=false;try{want=localStorage.getItem('admIntent')==='1';localStorage.removeItem('admIntent')}catch{}if(want&&session)adminEntry()}
   checkReminder();setInterval(checkReminder,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminder()});
   refreshAppIcon();
 
