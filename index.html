@@ -907,7 +907,7 @@ function accountCard(){
   if(!session)return `<div class="card"><div style="display:flex;align-items:center;gap:12px;margin-bottom:14px"><div class="acc-av">✦</div><div><b>سجّل دخولك عشان ينسّق لك</b><p class="sub" style="margin:2px 0 0;font-size:13px">التنسيق النصي مجاني، وملابسك تبقى على جوالك.</p></div></div>${gBtn()}</div>`;
   setTimeout(loadCredits);
   const u=userInfo(),ini=esc(([...(u.name||u.email||'✦')][0]||'✦').toUpperCase());
-  return `<div class="card"><div style="display:flex;align-items:center;gap:12px"><div class="acc-av">${ini}</div><div style="min-width:0;flex:1"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.name||'حسابك')}</b>${u.email?`<div class="sub" style="margin:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><bdi dir="ltr">${esc(u.email)}</bdi></div>`:''}</div><button class="btn sm" data-auth="out">تسجيل الخروج</button></div><p id="creditsLine" class="sub" style="margin:12px 0 0">${creditsText()}</p></div>`;
+  return `<div class="card"><div style="display:flex;align-items:center;gap:12px"><div class="acc-av">${ini}</div><div style="min-width:0;flex:1"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.name||'حسابك')}</b>${u.email?`<div class="sub" style="margin:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><bdi dir="ltr">${esc(u.email)}</bdi></div>`:''}</div><button class="btn sm" data-auth="out">تسجيل الخروج</button></div><p id="creditsLine" class="sub" style="margin:12px 0 0">${creditsText()}</p><div class="toolsrow" style="margin-bottom:0"><button class="btn sm" data-cloud="save">☁️ احفظ بالسحابة</button><button class="btn sm" data-cloud="load">استرجع</button><button class="btn sm danger" data-cloud="del">احذف النسخة</button></div></div>`;
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-auth]');if(!b)return;
@@ -915,6 +915,37 @@ document.addEventListener('click',e=>{
 });
 // لو رجع المستخدم من صفحة Google بزر الرجوع، نرجّع الزر لحالته
 addEventListener('pageshow',e=>{if(e.persisted)document.querySelectorAll('.gbtn.loading').forEach(x=>{x.classList.remove('loading');x.disabled=false})});
+
+// ====== ميزات تحتاج تسجيل دخول ======
+function needLogin(){if(!PROXY||session)return false;toast('سجّل دخولك من الإعدادات عشان تستخدم هالميزة 🤍',1);return true}
+document.addEventListener('click',e=>{if(e.target.closest('#makeSellAdBtn')&&needLogin()){e.stopPropagation();e.preventDefault()}},true);
+
+// ====== الحفظ السحابي (ملف خاص لكل حساب) ======
+async function cloud(act){
+  const t=await accessToken();if(!t)return needLogin();
+  const url=SUPA+'/storage/v1/object/backups/'+userInfo().id+'.json',h={apikey:SUPA_KEY,Authorization:'Bearer '+t};
+  if(act==='save'){
+    if(!S.items.length)return toast('خزانتك فاضية، ما فيه شي ينحفظ',1);
+    if(!confirm('تحفظ خزانتك الحالية بالسحابة؟ النسخة القديمة بتنستبدل.'))return;
+    toast('جاري الرفع…');
+    const items=[];
+    for(const {thumb,...i} of S.items)items.push({...i,image:i.image.length>150000?await squeeze(i.image,720,.75):i.image});
+    const r=await fetch(url,{method:'POST',headers:{...h,'Content-Type':'application/json','x-upsert':'true'},body:JSON.stringify({items,outfits:S.outfits})});
+    toast(r.ok?'انحفظت بالسحابة ✓':'ما قدرت أحفظ، جرّب مرة ثانية',!r.ok);
+  }else if(act==='load'){
+    const r=await fetch(url,{headers:h,cache:'no-store'});
+    if(!r.ok)return toast('ما لقيت نسخة محفوظة لحسابك',1);
+    await importAll(new File([await r.blob()],'cloud.json'));
+  }else{
+    if(!confirm('تحذف نسختك من السحابة؟'))return;
+    const r=await fetch(url,{method:'DELETE',headers:h});
+    toast(r.ok?'انحذفت النسخة':'ما قدرت أحذف',!r.ok);
+  }
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-cloud]');if(!b||b.disabled)return;
+  b.disabled=true;try{await cloud(b.dataset.cloud)}catch{toast('تأكد من النت وجرّب مرة ثانية',1)}finally{b.disabled=false}
+});
 
 // ====== عدّاد الزيارات (مجهول: رقم عشوائي بدون اسم أو بريد) ======
 const visitorId=(()=>{try{let v=localStorage.getItem('vid');if(!v){v=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);localStorage.setItem('vid',v)}return v}catch{return 'na'}})();
@@ -1422,6 +1453,7 @@ const ST_DEF={tpl:'full',ratio:'story',bg:'sunset',color:'#222222',accent:'#ffd1
 const appLink=()=>/^https?:$/.test(location.protocol)?location.href.split('#')[0].split('?')[0]:'';
 const ST_FILT={warm:(r,g,b)=>[r*1.08+6,g*1.02,b*.9],cool:(r,g,b)=>[r*.93,g,b*1.1+6],mono:(r,g,b)=>{const y=.3*r+.59*g+.11*b;return[y,y,y]},vivid:(r,g,b)=>{const y=.3*r+.59*g+.11*b,f=(v,c)=>((y+(c-y)*1.4)-128)*1.08+128;return[f(0,r),f(0,g),f(0,b)]},fade:(r,g,b)=>[r*.85+32,g*.85+32,b*.85+38]};
 async function createStoryCard(look,opts={}){
+  if(needLogin())return;
   look=look||{};
   const load=u=>new Promise(ok=>{const m=new Image();m.onload=()=>ok(m);m.onerror=()=>ok(null);m.src=u});
   const items=(look.item_ids||[]).map(id=>S.items.find(i=>i.id===id)).filter(Boolean).slice(0,6);
@@ -2032,7 +2064,7 @@ function settings(){
   const rows=[['guide','book','دليل الاستخدام',''],...(PROXY?[]:[['api','key','مفتاح Gemini والنماذج',cfg.key?'مفعّل':'غير مضاف']]),['me','user','معلوماتي',cfg.gender||''],['style','spark','شخصية المنسق والذوق',pName],['brands','tag','العلامات التجارية المفضلة',cfg.brands?'محددة':''],['closet','hang','الخزانة والتجربة الافتراضية',''],['loc','sun','الطقس والوحدات',cfg.unit==='F'?'°ف':'°م'],['img','image','الصور والتكلفة',cfg.autoImg===false?'مجاني':'ذكاء اصطناعي'],['lang','globe','اللغة (language)',EN()?'English':'العربية'],['look','palette','المظهر والألوان',{dark:'داكن',light:'فاتح',system:'حسب الجهاز'}[cfg.mode]||''],['priv','lock','الخصوصية والقفل',cfg.pinHash?'مفعّل':'غير مفعّل'],['data','db','النسخة الاحتياطية والبيانات',''],['features','spark','ميزات إضافية',''],['about','info','حول التطبيق','']].filter(r=>!(NOIMG&&r[0]==='img')&&!(LITE&&['guide','closet','features'].includes(r[0])));
   const en=EN(),back=LTR()?'‹':'›',fwd=LTR()?'›':'‹';
   const title=(rows.find(r=>r[0]===page)||[])[2]||'';
-  return `<div class="${page?'hide':''}"><h1>الإعدادات</h1><p class="sub">كل بياناتك محفوظة على جوالك فقط.</p>${accountCard()}<div class="slist">${rows.map(r=>`<button class="srow" data-sp-go="${r[0]}"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS[r[1]]}</svg></span><span class="sl">${r[2]}</span><span class="sv">${r[3]}</span><span class="sc">${fwd}</span></button>`).join('')}</div></div>
+  return `<div class="${page?'hide':''}"><h1>الإعدادات</h1><p class="sub">بياناتك على جوالك، وما تنرفع للسحابة إلا إذا ضغطت «احفظ».</p><div style="margin-bottom:14px">${accountCard()}</div><div class="slist">${rows.map(r=>`<button class="srow" data-sp-go="${r[0]}"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS[r[1]]}</svg></span><span class="sl">${r[2]}</span><span class="sv">${r[3]}</span><span class="sc">${fwd}</span></button>`).join('')}</div></div>
   ${rows.map(r=>`<section class="${page===r[0]?'':'hide'}">${page===r[0]?`<div class="shead"><button class="btn sm" data-sp-back aria-label="رجوع">${back}</button><b>${title}</b></div>`:''}${(G[r[0]]||[]).join('')}</section>`).join('')}`;
 }
 function settingsAll(){
@@ -2685,7 +2717,7 @@ async function visualShoppingAssist(){
 
 const APP_VER='2.2';
 if(top!==self){document.documentElement.style.display='none';try{top.location.href=location.href}catch{}}
-const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ اسمك وبريدك ومعرّف حسابك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك، ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك، ويقدر مطوّر التطبيق يشوف كل هذا لإدارة الخدمة. خزانتك وصورك ما ترتبط بالحساب.</li><li>نسجّل عدد الزيارات وتسجيلات الدخول بشكل مجهول (رقم عشوائي على جهازك، بدون اسم أو بريد أو محتوى خزانتك) عشان نعرف كم واحد يستخدم التطبيق.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
+const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك، ولو ضغطت «احفظ بالسحابة» تنحفظ نسخة خاصة بحسابك.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ اسمك وبريدك ومعرّف حسابك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك، ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك، ويقدر مطوّر التطبيق يشوف كل هذا لإدارة الخدمة. خزانتك وصورك ما ترتبط بالحساب.</li><li>نسجّل عدد الزيارات وتسجيلات الدخول بشكل مجهول (رقم عشوائي على جهازك، بدون اسم أو بريد أو محتوى خزانتك) عشان نعرف كم واحد يستخدم التطبيق.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
 // ====== الخصوصية والشروط ======
 const LEGAL={
  privacy:`<h2 style="margin-top:0">خصوصيتك عندنا غالية 🤍</h2>
@@ -2729,7 +2761,7 @@ function welcome(){
   document.body.appendChild(W);
   let st=0;const N=PROXY?6:7;
   const v={name:cfg.name||'',gender:cfg.gender||'',size:cfg.size||'',pants:cfg.pants||'',shoe:cfg.shoe||'',height:cfg.height||'',persona:cfg.persona,style:cfg.defaultStyle||'',avoid:cfg.avoidColors||'',city:cfg.city||''};
-  const finish=()=>{cfg.agreed=1;cfg.onboarded=1;saveCfg();applyTheme();W.remove();render({animateTab:true});if(PROXY&&!session)loginScreen();else toast(cfg.name?`حياك الله ${cfg.name} 🤍 جاهزين نبدأ`:'حياك الله 🤍 جاهزين نبدأ')};
+  const finish=()=>{cfg.agreed=1;cfg.onboarded=1;saveCfg();applyTheme();W.remove();render({animateTab:true});if(PROXY&&!session&&!cfg.loginSkipped)loginScreen();else toast(cfg.name?`حياك الله ${cfg.name} 🤍 جاهزين نبدأ`:'حياك الله 🤍 جاهزين نبدأ')};
   const steps=[
    {h:()=>`<div style="font-size:42px;text-align:center">✦</div><h2 style="margin:0;text-align:center">يا هلا فيك في منسّقي 🤍</h2>
     <p class="sub" style="margin:0;text-align:center">أنا هنا أرتّب لك لبسك من خزانتك وأقترح لك إطلالات تناسب يومك. بسألك كم سؤال بسيط عشان أعرفك وأطلع لك لبس يشبهك، وما ياخذ منك إلا دقيقة.</p>
@@ -2967,6 +2999,7 @@ async function adminPanel(keepTab){
 // ====== شاشة الدخول بحساب Google (كاملة) ======
 function loginScreen(){
   if($('#login'))return;
+  cfg.loginSkipped=1;saveCfg();
   const T=(a,e)=>LTR()?e:a,nm=cfg.name?esc(cfg.name):'';
   const L=document.createElement('div');L.id='login';L.setAttribute('role','dialog');L.setAttribute('aria-modal','true');
   L.innerHTML=`<div class="lg-wrap">
@@ -3022,7 +3055,7 @@ async function importAll(file){
     const okImg=u=>typeof u==='string'&&/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
     const okId=x=>typeof x==='string'&&/^[a-z0-9]{4,40}$/i.test(x);
     for(const i of d.items||[])if(okId(i.id)&&okImg(i.image)&&CATS.includes(i.category)){i.colors=Array.isArray(i.colors)?i.colors.map(String):[];delete i.thumb;await dbPut('items',i)}
-    for(const o of d.outfits||[])if(okId(o.id)&&okImg(o.image)&&Array.isArray(o.item_ids))await dbPut('outfits',o);
+    for(const o of d.outfits||[])if(okId(o.id)&&(!o.image||okImg(o.image))&&Array.isArray(o.item_ids))await dbPut('outfits',o);
     if(d.extra&&typeof d.extra==='object'){for(const k of ['plans','shopping','wearLog','ratings','careNotes','unusedDays','taste'])if(k in d.extra&&Array.isArray(d.extra[k])===Array.isArray(extra[k])&&typeof d.extra[k]===typeof extra[k])extra[k]=d.extra[k];if(okImg(d.extra.userPhoto))extra.userPhoto=d.extra.userPhoto;saveExtra()}
     if(d.settings&&typeof d.settings==='object'){for(const k of SAFE){const v=d.settings[k];if(typeof v!==typeof DEF[k])continue;if(typeof v==='string'&&v.length>500)continue;if(ENUM[k]&&!ENUM[k].includes(v))continue;if(k==='pal'&&!PAL[v])continue;if(k==='accent'&&v&&!/^#[0-9a-f]{6}$/i.test(v))continue;cfg[k]=v}saveCfg();applyTheme()}
     S.items=(await dbAll('items')).sort(byTime);S.outfits=await dbAll('outfits');toast('تم، رجّعت كل بياناتك');render();backfillThumbs();
