@@ -1,13 +1,12 @@
 const SUPA = "https://shzersgqukwbqrxnagrr.supabase.co";
 const PUB = "sb_publishable_v5O4BVtBkFx8gS_lSYiejg_EPR9dBKA"; // مفتاح عام
 const MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash"]; // نص فقط، الصور مقفلة
-const MONTHLY_TOKENS = 500000; // حصة كل مستخدم في الشهر = 100%
-const TEXT_DAILY = 150; // حد أمان لعدد الطلبات في اليوم
+// الحدود تتغير من لوحة المطوّر (تبويب الرصيد)
 
 const json = (o, status = 200, extra = {}) =>
   new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", ...extra } });
 const fail = (message, status) => json({ error: { message } }, status);
-const percentLeft = (used) => Math.max(0, Math.ceil(100 - (used * 100) / MONTHLY_TOKENS));
+const percentLeft = (used, max) => (max > 0 ? Math.max(0, Math.ceil(100 - (used * 100) / max)) : 0);
 
 export async function onRequest({ request: req, env }) {
   const url = new URL(req.url);
@@ -34,7 +33,7 @@ export async function onRequest({ request: req, env }) {
     return r.json();
   };
 
-  let dev = false;
+  let dev = false, limit = 0;
   try {
     // المطوّر = نفس فحص لوحة المطوّر: قاعدة البيانات ترفض admin_stats لغيره
     const a = await fetch(`${SUPA}/rest/v1/rpc/admin_stats`, {
@@ -43,14 +42,18 @@ export async function onRequest({ request: req, env }) {
       body: "{}",
     });
     dev = a.ok;
+    const L = dev ? null : await rpc("get_limits", { p_user: id });
+    if (L && !me && L.ai_off) return fail("الذكاء الاصطناعي متوقف مؤقتاً، جرّب بعد شوي 🤍", 402);
+    if (L?.unlimited) dev = true; // مستخدم عطاه المطوّر رصيد مفتوح
 
     if (dev) {
       if (me) return json({ unlimited: true, percent_left: 100 });
     } else {
       const used = Number(await rpc("add_tokens", { p_user: id, p_tokens: 0 }));
-      if (me) return json({ unlimited: false, percent_left: percentLeft(used) });
-      if (used >= MONTHLY_TOKENS) return fail("خلص رصيدك لهذا الشهر، يتجدد أول الشهر الجاي 🤍", 402);
-      if (!(await rpc("consume_text", { p_user: id, p_limit: TEXT_DAILY })))
+      if (me) return json({ unlimited: false, percent_left: percentLeft(used, L.monthly) });
+      limit = L.monthly;
+      if (used >= limit) return fail("خلص رصيدك لهذا الشهر، يتجدد أول الشهر الجاي 🤍", 402);
+      if (!(await rpc("consume_text", { p_user: id, p_limit: L.daily })))
         return fail("وصلت الحد اليومي للتنسيق، ارجع بكرة 🤍", 402);
     }
   } catch (e) {
@@ -72,7 +75,7 @@ export async function onRequest({ request: req, env }) {
     try {
       const tokens = Number(JSON.parse(text).usageMetadata?.totalTokenCount) || 0;
       const used = Number(await rpc("add_tokens", { p_user: id, p_tokens: tokens }));
-      headers["x-percent-left"] = String(percentLeft(used));
+      headers["x-percent-left"] = String(percentLeft(used, limit));
     } catch (e) {
       console.error(e.message);
     }
