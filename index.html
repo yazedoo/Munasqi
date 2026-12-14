@@ -882,7 +882,7 @@ function showCredits(p,unl){
   credits={p:Number(p),unl:!!unl};creditsAt=Date.now();
   const el=$('#creditsLine');if(el)el.textContent=creditsText();
 }
-const creditsText=()=>!credits?'جاري قراءة رصيدك…':credits.unl?'حساب مطوّر ♾️ رصيد غير محدود':credits.p<=0?'خلص رصيدك لهذا الشهر، يتجدد أول الشهر الجاي.':`رصيدك المتبقي هذا الشهر: ${credits.p}٪`;
+const creditsText=()=>!credits?'جاري قراءة رصيدك…':credits.unl?'رصيدك غير محدود ♾️':credits.p<=0?'خلص رصيدك لهذا الشهر، يتجدد أول الشهر الجاي.':`رصيدك المتبقي هذا الشهر: ${credits.p}٪`;
 async function loadCredits(){
   if(!session||Date.now()-creditsAt<30000)return;
   creditsAt=Date.now();
@@ -2908,7 +2908,7 @@ async function adminPanel(keepTab){
   const me=String(userInfo().email||'').toLowerCase();
   const P=document.createElement('div');P.id='adminP';
   P.style.cssText='position:fixed;inset:0;z-index:120;background:var(--bg);color:var(--tx);overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 28px)';
-  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px"><button data-t="ov">نظرة عامة</button><button data-t="act">النشاط</button><button data-t="us">المستخدمون</button><button data-t="tools">أدوات</button></div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admBody"></div></div>`;
+  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px"><button data-t="ov">نظرة عامة</button><button data-t="act">النشاط</button><button data-t="us">المستخدمون</button><button data-t="cr">الرصيد</button><button data-t="tools">أدوات</button></div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admBody"></div></div>`;
   document.body.appendChild(P);
   if(old)old.remove();
   const body=$('#admBody',P);
@@ -2971,6 +2971,18 @@ async function adminPanel(keepTab){
       $('#admF',P).onclick=e=>{const c=e.target.closest('[data-f]');if(!c)return;A.f=c.dataset.f;P.querySelectorAll('#admF .chip').forEach(x=>x.classList.toggle('on',x===c));loadUsers(true)};
       $('#admList',P).onclick=e=>{const c=e.target.closest('[data-uid]');if(c)openUser(c.dataset.uid)};
       paint();if(!A.u.length)loadUsers(true);
+    }else if(A.tab==='cr'){
+      body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
+      let d;try{d=await admRpc('admin_usage')}catch{body.innerHTML='';msg('ما قدرت أجيب الرصيد، تأكد إنك شغّلت admin.sql');return}
+      if(A.tab!=='cr')return;
+      const L=d.limits,inp=(id,v,l,type='number')=>`<label class="lbl">${l}</label><input id="${id}" type="${type}" value="${esc(String(v))}" style="width:100%">`;
+      body.innerHTML=`<div class="statgrid">${admSt(d.total,'توكن هذا الشهر')}${admSt(d.active,'استخدموا الذكاء')}${admSt(d.backups,'نسخ سحابية')}<div class="stat"><b>${(d.bytes/1048576).toFixed(1)}</b><small>ميقا مستخدمة من ١٠٢٤</small></div></div>
+      <h3>الحدود للجميع</h3><div class="card">${inp('crM',L.monthly_tokens,'توكن شهرياً لكل مستخدم')}${inp('crD',L.daily_requests,'أقصى طلبات باليوم')}<label style="display:block;margin:10px 0"><input type="checkbox" id="crOff" ${L.ai_off?'checked':''}> إيقاف الذكاء الاصطناعي عن الكل</label><button class="btn primary" id="crSave">حفظ الحدود</button></div>
+      <h3>تحكم بمستخدم</h3><div class="card">${inp('crE','','إيميل المستخدم','email')}${inp('crU','','حد خاص بالتوكن (فاضي = الحد العام، 0 = ممنوع)')}<label style="display:block;margin:10px 0"><input type="checkbox" id="crV"> رصيد غير محدود</label><label style="display:block;margin:10px 0"><input type="checkbox" id="crR"> تصفير استهلاك هذا الشهر</label><button class="btn primary" id="crUser">تطبيق</button></div>
+      <h3>الأكثر استهلاكاً</h3><p class="sub">اضغط على أي واحد عشان تعبي بياناته فوق.</p>${d.users.map((u,i)=>`<div class="card" data-i="${i}" style="margin:8px 0;padding:12px;cursor:pointer"><bdi dir="ltr">${esc(u.email||'')}</bdi><div class="sub" style="margin:4px 0 0;font-size:12.5px">${nf(u.used)} توكن${u.unlimited?' · ♾️':u.custom!==null?' · حد خاص '+nf(u.custom):''}</div></div>`).join('')||'<p class="sub">ما فيه بيانات للحين.</p>'}`;
+      body.querySelectorAll('[data-i]').forEach(c=>c.onclick=()=>{const u=d.users[c.dataset.i];$('#crE',P).value=u.email||'';$('#crU',P).value=u.custom??'';$('#crV',P).checked=u.unlimited;$('#crE',P).scrollIntoView({block:'center'})});
+      $('#crSave',P).onclick=async()=>{const m=Number($('#crM',P).value),n=Number($('#crD',P).value);if(!(m>0&&n>0))return msg('اكتب أرقام أكبر من صفر');try{await admRpc('admin_set_limits',{p_monthly:m,p_daily:n,p_ai_off:$('#crOff',P).checked});msg('انحفظت الحدود')}catch{msg('ما تمت العملية')}};
+      $('#crUser',P).onclick=async()=>{const email=$('#crE',P).value.trim(),v=$('#crU',P).value.trim();if(!email)return msg('اكتب الإيميل');try{const ok=await admRpc('admin_set_user',{p_email:email,p_monthly:v===''?null:Number(v),p_unlimited:$('#crV',P).checked,p_reset:$('#crR',P).checked});if(!ok)return msg('ما لقيت هذا الإيميل');await show();msg('تم')}catch{msg('ما تمت العملية')}};
     }else{
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
       let c={};
