@@ -1,6 +1,6 @@
 // منسّقي — Service Worker (يخلّي التطبيق يفتح بدون إنترنت)
 // غيّر رقم النسخة كل ما عدّلت index.html لتتحدّث الكاش عند المستخدمين
-const VERSION = 'munsqi-v2';
+const VERSION = 'munsqi-v3';
 const PAGE_KEY = './index.html';
 
 // سفاري يرفض أي رد "فيه تحويل" عند فتح الصفحة، فنعيد بناء الرد نظيفاً قبل حفظه أو عرضه
@@ -36,6 +36,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // لا نلمس طلبات الخدمات الخارجية (Supabase / Gemini / الطقس): تمرّ مباشرة للشبكة
   if (url.origin !== self.location.origin) return;
+  // ولا طلبات الخدمة الداخلية /api (الرصيد والذكاء الاصطناعي): دايماً من الشبكة، ما نحفظها
+  if (url.pathname.startsWith('/api')) return;
 
   // فتح الصفحة: الشبكة أولاً، وإذا ما فيه نت نرجع للنسخة المحفوظة
   if (req.mode === 'navigate') {
