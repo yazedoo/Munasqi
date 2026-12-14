@@ -487,7 +487,7 @@ button:active,.btn:active,.chip:active,.pal-card:active,.cbtn:active,summary:act
 .gbtn.loading .gspin{display:block}
 @keyframes gspin{to{transform:rotate(360deg)}}
 #login{position:fixed;inset:0;z-index:97;overflow:auto;background:radial-gradient(ellipse at 50% 18%,color-mix(in srgb,var(--gold) 20%,var(--bg)),var(--bg) 64%);padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 24px);color:var(--tx)}
-#login .lg-wrap{max-width:420px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:18px;text-align:center;animation:lgIn .5s var(--ios-spring) both}
+#login .lg-wrap,#maint .lg-wrap{max-width:420px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:18px;text-align:center;animation:lgIn .5s var(--ios-spring) both}
 @keyframes lgIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#login .lg-wrap{animation:none}}
 .lg-logo{width:86px;height:86px;margin:0 auto;border-radius:27px;display:flex;align-items:center;justify-content:center;font-size:42px;color:var(--on);background:linear-gradient(135deg,var(--gold2),var(--gold));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 14px 34px color-mix(in srgb,var(--gold) 32%,transparent)}
@@ -901,8 +901,8 @@ function userInfo(){
     const bin=atob(b+'='.repeat((4-b.length%4)%4));
     const j=JSON.parse(new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0))));
     const m=j.user_metadata||{};
-    return{email:j.email||m.email||'',name:m.full_name||m.name||''};
-  }catch{return{email:'',name:''}}
+    return{email:j.email||m.email||'',name:m.full_name||m.name||'',id:j.sub||''};
+  }catch{return{email:'',name:'',id:''}}
 }
 function accountCard(){
   if(!session)return `<div class="card"><div style="display:flex;align-items:center;gap:12px;margin-bottom:14px"><div class="acc-av">✦</div><div><b>سجّل دخولك عشان ينسّق لك</b><p class="sub" style="margin:2px 0 0;font-size:13px">التنسيق النصي مجاني، وملابسك تبقى على جوالك.</p></div></div>${gBtn()}</div>`;
@@ -926,19 +926,30 @@ function devPlatform(){
 function track(ev){
   if(!/^https?:$/.test(location.protocol)||location.hostname==='localhost')return;
   try{
-    fetch(SUPA+'/rest/v1/app_events',{method:'POST',keepalive:true,
-      headers:{apikey:SUPA_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},
-      body:JSON.stringify({visitor_id:visitorId,event:ev,signed_in:!!session,standalone:!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches),lang:String(navigator.language||'').slice(0,12),platform:devPlatform()})
-    }).catch(()=>{});
+    const h={apikey:SUPA_KEY,'Content-Type':'application/json',Prefer:'return=minimal'};
+    const row={visitor_id:visitorId,event:ev,signed_in:!!session,standalone:!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches),lang:String(navigator.language||'').slice(0,12),platform:devPlatform()};
+    // تسجيل الدخول فقط يُربط بالحساب؛ الزيارات العادية تبقى مجهولة
+    if(ev==='login'&&session){const id=userInfo().id;if(id){h.Authorization='Bearer '+session.access_token;row.user_id=id}}
+    fetch(SUPA+'/rest/v1/app_events',{method:'POST',keepalive:true,headers:h,body:JSON.stringify(row)}).catch(()=>{});
   }catch{}
 }
-// إعلان من المطوّر (شريط يظهر مرة وحدة لكل إعلان ويقدر المستخدم يغلقه)
-async function loadAnnouncement(){
+// شاشة الصيانة (تُفعَّل من لوحة المطوّر)
+function showMaintenance(text){
+  if($('#maint'))return;
+  const M=document.createElement('div');M.id='maint';M.setAttribute('role','alertdialog');
+  M.style.cssText='position:fixed;inset:0;z-index:110;overflow:auto;background:radial-gradient(ellipse at 50% 18%,color-mix(in srgb,var(--gold) 20%,var(--bg)),var(--bg) 64%);padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 24px);color:var(--tx)';
+  M.innerHTML='<div class="lg-wrap"><div class="lg-logo">🛠</div><div><h1 style="margin:0 0 8px;font-size:26px;line-height:1.4">نرجع لكم قريباً</h1><p class="sub" id="maintX" style="margin:0;font-size:15px"></p></div><p class="sub" style="margin:0;font-size:13px">هل أنت مطوّر؟ سجّل دخولك من <a href="#" data-adm-login style="color:var(--gold2);font-weight:700">هنا</a></p><div id="maintMsg" class="sub" style="margin:0;color:var(--red)"></div></div>';
+  document.body.appendChild(M);
+  $('#maintX',M).textContent=text;
+}
+// إعدادات من المطوّر: إعلان (شريط يظهر مرة وحدة لكل إعلان) + وضع الصيانة. لو فشل الطلب ما يصير شي.
+async function loadConfig(){
   if(!/^https?:$/.test(location.protocol))return;
   try{
-    const r=await fetch(SUPA+'/rest/v1/app_config?key=eq.announcement&select=value,updated_at',{headers:{apikey:SUPA_KEY}});
+    const r=await fetch(SUPA+'/rest/v1/app_config?key=in.(announcement,maintenance)&select=key,value,updated_at',{headers:{apikey:SUPA_KEY}});
     if(!r.ok)return;
-    const a=(await r.json())[0];
+    const rows=await r.json(),g=k=>rows.find(x=>x.key===k),m=g('maintenance'),a=g('announcement');
+    if(m&&String(m.value||'').trim())showMaintenance(m.value);
     if(!a||!String(a.value||'').trim())return;
     let seen='';try{seen=localStorage.getItem('annSeen')||''}catch{}
     if(seen===a.updated_at||$('#annc'))return;
@@ -2675,7 +2686,7 @@ async function visualShoppingAssist(){
 
 const APP_VER='2.2';
 if(top!==self){document.documentElement.style.display='none';try{top.location.href=location.href}catch{}}
-const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ اسمك وبريدك ومعرّف حسابك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك، ويقدر مطوّر التطبيق يشوفها لإدارة الخدمة. خزانتك وصورك ما ترتبط بالحساب.</li><li>نسجّل عدد الزيارات وتسجيلات الدخول بشكل مجهول (رقم عشوائي على جهازك، بدون اسم أو بريد أو محتوى خزانتك) عشان نعرف كم واحد يستخدم التطبيق.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
+const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ اسمك وبريدك ومعرّف حسابك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك، ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك، ويقدر مطوّر التطبيق يشوف كل هذا لإدارة الخدمة. خزانتك وصورك ما ترتبط بالحساب.</li><li>نسجّل عدد الزيارات وتسجيلات الدخول بشكل مجهول (رقم عشوائي على جهازك، بدون اسم أو بريد أو محتوى خزانتك) عشان نعرف كم واحد يستخدم التطبيق.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
 // ====== الخصوصية والشروط ======
 const LEGAL={
  privacy:`<h2 style="margin-top:0">خصوصيتك عندنا غالية 🤍</h2>
@@ -2683,7 +2694,7 @@ const LEGAL={
  <h3>وين تنحفظ بياناتك؟</h3><p class="sub">خزانتك وصورك وإطلالاتك وتفضيلاتك كلها تنحفظ على جوالك بس، داخل المتصفح. ما نحفظ منها شي عندنا، وما نشوفها.</p>
  <h3>وش يطلع من جوالك؟</h3><p class="sub">• لما تطلب تحليل أو تنسيق، الصور والنصوص تمر عبر خدمة التطبيق وتروح لـ Google Gemini للمعالجة، وتنطبق عليها شروط Google.<br>• لو كتبت مدينتك للطقس، اسم المدينة يروح لخدمة Open-Meteo المجانية عشان تجيب الجو.<br>• رقم عشوائي مجهول مع نوع جهازك (آيفون/أندرويد/كمبيوتر) ولغته يُسجَّل عند فتح التطبيق وعند تسجيل الدخول، عشان نحسب عدد الزيارات.<br>• غير كذا ما يطلع شي.</p>
  
- <h3>حسابك</h3><p class="sub">لو سجّلت دخولك بحساب Google نحفظ اسمك وبريدك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك عشان نشغّل حسابك ورصيدك. يقدر مطوّر التطبيق يشوف هذي المعلومات لإدارة الخدمة، وخزانتك وصورك ما ترتبط بالحساب أبداً.</p>
+ <h3>حسابك</h3><p class="sub">لو سجّلت دخولك بحساب Google نحفظ اسمك وبريدك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك عشان نشغّل حسابك ورصيدك. ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك. يقدر مطوّر التطبيق يشوف هذي المعلومات لإدارة الخدمة، وخزانتك وصورك ما ترتبط بالحساب أبداً.</p>
   <h3>بدون إعلانات</h3><p class="sub">ما فيه إعلانات ولا كوكيز للتتبع ولا أدوات تحليل من أطراف خارجية. الشي الوحيد اللي نعدّه هو عدد الزيارات وتسجيلات الدخول، بشكل مجهول تماماً.</p>
  <h3>تبي تمسح كل شي؟</h3><p class="sub">من الإعدادات ← «النسخة الاحتياطية وإدارة البيانات» تقدر تمسح كل بياناتك بضغطة. وإذا مسحت بيانات المتصفح تروح الخزانة، فخذ نسخة احتياطية من وقت لوقت.</p>
  <h3>قفل الرمز</h3><p class="sub">القفل يخفي التطبيق عن اللي يمسك جوالك، لكنه ما يشفّر البيانات.</p>`,
@@ -2779,107 +2790,178 @@ function welcome(){
 // ====== لوحة المطوّر (الحماية الفعلية في قاعدة البيانات مو هنا) ======
 document.addEventListener('click',e=>{
   const a=e.target.closest('[data-adm-login]');if(!a)return;
-  e.preventDefault();adminEntry();
+  e.preventDefault();adminOpen(a);
 });
 // دخول المطوّر: لو ما هو مسجّل نوديه لقوقل ونفتح اللوحة أول ما يرجع، وإلا نفتحها مباشرة
 async function adminEntry(){
   const t=session?await accessToken():null;
-  if(!t){try{localStorage.setItem('admIntent','1')}catch{}signIn();return}
-  const r=await adminPanel();
-  if(r==='denied')toast('هذا الحساب ما عنده صلاحية المطوّر',1);
-  else if(r==='error')toast('ما قدرت أفتح اللوحة، تأكد من النت وجرّب مرة ثانية',1);
+  if(!t){try{localStorage.setItem('admIntent','1')}catch{}signIn();return'redirect'}
+  return adminPanel();
+}
+async function adminOpen(from){
+  const r=await adminEntry();
+  const t=r==='denied'?'هذا الحساب ما عنده صلاحية المطوّر':r==='error'?'ما قدرت أفتح اللوحة، تأكد من النت وجرّب مرة ثانية':'';
+  if(!t)return;
+  const m=$('#maintMsg');
+  if(m&&from&&from.closest&&from.closest('#maint'))m.textContent=t;else toast(t,1);
 }
 //#R-START
 const nf=x=>Number(x||0).toLocaleString('en');
 const admSt=(v,l)=>`<div class="stat"><b>${nf(v)}</b><small>${l}</small></div>`;
+const ADM_PL={iOS:'آيفون / آيباد',Android:'أندرويد',Desktop:'كمبيوتر','?':'غير معروف'};
 const admBars=(rows,lab,val,fmt,w)=>{
   const mx=Math.max(1,...rows.map(r=>Number(val(r))||0));
   return rows.length?rows.map(r=>`<div style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin:7px 0"><span style="min-width:${w||44}px;color:var(--mut)"><bdi dir="ltr">${esc(String(lab(r)))}</bdi></span><span style="flex:1;height:8px;border-radius:99px;background:var(--card2);overflow:hidden"><i style="display:block;height:100%;width:${Math.round((Number(val(r))||0)/mx*100)}%;background:linear-gradient(90deg,var(--gold),var(--gold2))"></i></span><span dir="ltr" style="min-width:70px;text-align:end">${fmt(r)}</span></div>`).join(''):'<p class="sub" style="margin:0">ما فيه بيانات للحين.</p>';
 };
+const admAgo=t=>{if(!t)return'ما دخل';const m=Math.max(0,Math.round((Date.now()-new Date(t))/60000));return m<2?'الحين':m<60?`قبل ${m} دقيقة`:m<1440?`قبل ${Math.round(m/60)} ساعة`:`قبل ${Math.round(m/1440)} يوم`};
+const admDay=t=>t?new Date(t).toLocaleDateString('en-GB'):'—';
+const admTime=t=>t?new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+const admDev=r=>[ADM_PL[r.platform]||'غير معروف',r.standalone?'تطبيق مثبّت':'متصفح',r.lang?String(r.lang).toUpperCase():''].filter(Boolean).join(' · ');
 function admOverview(d){
   d=d||{};const arr=k=>Array.isArray(d[k])?d[k]:[];
-  const PL={iOS:'آيفون / آيباد',Android:'أندرويد',Desktop:'كمبيوتر','?':'غير معروف'};
   return `<h3>الزيارات</h3><div class="statgrid">${admSt(d.online_30m,'نشطين آخر 30 دقيقة')}${admSt(d.visits_24h,'زيارات آخر 24 ساعة')}${admSt(d.visits_7d,'زيارات آخر 7 أيام')}${admSt(d.visits_total,'إجمالي الزيارات')}${admSt(d.visitors_total,'زوار مختلفون')}${admSt(d.returning_visitors,'زوار رجعوا أكثر من يوم')}</div>
   <h3>الحسابات</h3><div class="statgrid">${admSt(d.users_total,'حسابات مسجّلة')}${admSt(d.users_new_7d,'جدد (7 أيام)')}${admSt(d.users_active_24h,'دخلوا آخر 24 ساعة')}${admSt(d.logins_total,'مرات تسجيل الدخول')}${admSt(d.app_users,'يستخدمونه كتطبيق مثبّت')}</div>
   <h3>آخر 14 يوم</h3><div class="card"><p class="sub" style="margin:0 0 6px;font-size:12px">زيارات / زوار / دخول</p>${admBars(arr('daily'),r=>String(r.day).slice(5),r=>r.visits,r=>`${nf(r.visits)} / ${nf(r.visitors)} / ${nf(r.logins)}`)}</div>
   <h3>حسابات جديدة يومياً</h3><div class="card">${admBars(arr('signups_daily'),r=>String(r.day).slice(5),r=>r.n,r=>nf(r.n))}</div>
-  <h3>الأجهزة</h3><div class="card">${admBars(arr('platforms'),r=>PL[r.name]||r.name,r=>r.n,r=>nf(r.n),90)}</div>
+  <h3>الأجهزة</h3><div class="card">${admBars(arr('platforms'),r=>ADM_PL[r.name]||r.name,r=>r.n,r=>nf(r.n),90)}</div>
   <h3>اللغات</h3><div class="card">${admBars(arr('langs'),r=>r.name,r=>r.n,r=>nf(r.n),90)}</div>`;
 }
-const admAgo=t=>{if(!t)return'ما دخل';const m=Math.max(0,Math.round((Date.now()-new Date(t))/60000));return m<2?'الحين':m<60?`قبل ${m} دقيقة`:m<1440?`قبل ${Math.round(m/60)} ساعة`:`قبل ${Math.round(m/1440)} يوم`};
-const admDay=t=>t?new Date(t).toLocaleDateString('en-GB'):'—';
-function admUserRows(list,me){
+function admActivity(d){
+  d=d||{};const hrs=Array.isArray(d.hours)?d.hours:[],by={};hrs.forEach(h=>by[h.hr]=Number(h.n)||0);
+  const col=Array.from({length:24},(_,i)=>by[i]||0),mx=Math.max(1,...col);
+  const rec=Array.isArray(d.recent_logins)?d.recent_logins:[];
+  return `<h3>النشاط</h3><div class="statgrid">${admSt(d.dau,'نشطين اليوم')}${admSt(d.wau,'نشطين الأسبوع')}${admSt(d.mau,'نشطين الشهر')}<div class="stat"><b>${nf(d.signed_in_pct)}%</b><small>من الزيارات بحساب مسجّل</small></div></div>
+  <h3>أوقات الذروة</h3><div class="card"><p class="sub" style="margin:0 0 8px;font-size:12px">الزيارات حسب الساعة (توقيت الرياض، آخر 30 يوم)</p><div dir="ltr" style="display:flex;align-items:flex-end;gap:3px;height:90px">${col.map(n=>`<div style="flex:1;height:${Math.max(3,Math.round(n/mx*100))}%;border-radius:3px 3px 0 0;background:linear-gradient(0deg,var(--gold),var(--gold2));opacity:${n?1:.25}"></div>`).join('')}</div><div dir="ltr" style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:4px"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div></div>
+  <h3>آخر تسجيلات الدخول</h3>${rec.length?rec.map(r=>`<div class="card" style="margin:8px 0;padding:12px"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name||r.email||'حساب محذوف')}</b>${r.name&&r.email?`<div class="sub" style="margin:0;font-size:12.5px"><bdi dir="ltr">${esc(r.email)}</bdi></div>`:''}<div class="sub" style="margin:6px 0 0;font-size:12.5px">${admTime(r.created_at)} · ${admDev(r)}</div></div>`).join(''):'<p class="sub">ما فيه تسجيلات دخول مسجّلة للحين.</p>'}`;
+}
+function admUserRows(list){
   return list.length?list.map(u=>{
-    const ini=esc(([...(u.name||u.email||'?')][0]||'?').toUpperCase()),mine=me&&String(u.email||'').toLowerCase()===me;
-    return `<div class="card" style="margin:10px 0;padding:12px"><div style="display:flex;align-items:center;gap:12px"><div class="acc-av" style="width:40px;height:40px;font-size:17px">${ini}</div><div style="min-width:0;flex:1"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.name||'بدون اسم')}${u.banned?' 🚫':''}</b><div class="sub" style="margin:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><bdi dir="ltr">${esc(u.email||'')}</bdi></div></div>${mine?'':`<button class="btn sm" data-ban="${esc(u.id)}" data-to="${u.banned?0:1}">${u.banned?'فك الحظر':'حظر'}</button>`}</div><div class="sub" style="margin:8px 0 0;font-size:12.5px">سجّل: ${admDay(u.created_at)} · آخر دخول: ${admAgo(u.last_sign_in_at)}</div></div>`;
+    const ini=esc(([...(u.name||u.email||'?')][0]||'?').toUpperCase());
+    return `<div class="card" data-uid="${esc(u.id)}" style="margin:10px 0;padding:12px;cursor:pointer"><div style="display:flex;align-items:center;gap:12px"><div class="acc-av" style="width:40px;height:40px;font-size:17px">${ini}</div><div style="min-width:0;flex:1"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.name||'بدون اسم')}${u.banned?' 🚫':''}</b><div class="sub" style="margin:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><bdi dir="ltr">${esc(u.email||'')}</bdi></div></div><span style="color:var(--mut)">‹</span></div><div class="sub" style="margin:8px 0 0;font-size:12.5px">سجّل: ${admDay(u.created_at)} · آخر دخول: ${admAgo(u.last_sign_in_at)}</div></div>`;
   }).join(''):'<p class="sub">ما فيه نتائج.</p>';
 }
-const admAnnHtml=t=>`<h3>إعلان لكل المستخدمين</h3><p class="sub">يطلع لهم كشريط فوق التطبيق مرة وحدة، ويقدرون يغلقونه. للإيقاف اضغط «إيقاف الإعلان».</p><textarea id="annT" maxlength="280" rows="4" style="width:100%">${esc(t||'')}</textarea><div class="acts" style="margin-top:10px"><button class="btn primary" id="annPub" style="margin:0;flex:1">نشر</button><button class="btn" id="annOff">إيقاف الإعلان</button></div>`;
+function admUserDetail(d,mine){
+  d=d||{};const rec=Array.isArray(d.recent)?d.recent:[],pl=(Array.isArray(d.platforms)?d.platforms:[]).map(p=>ADM_PL[p]||p).join('، ')||'—';
+  const ini=esc(([...(d.name||d.email||'?')][0]||'?').toUpperCase());
+  return `<button class="btn sm" id="admBack" style="margin:14px 0 10px">‹ رجوع</button>
+  <div class="card"><div style="display:flex;align-items:center;gap:12px"><div class="acc-av">${ini}</div><div style="min-width:0;flex:1"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.name||'بدون اسم')}${d.banned?' 🚫':''}</b><div class="sub" style="margin:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><bdi dir="ltr">${esc(d.email||'')}</bdi></div></div></div></div>
+  <div class="statgrid"><div class="stat"><b>${nf(d.login_count)}</b><small>مرات الدخول المسجّلة</small></div><div class="stat"><b style="font-size:16px">${d.banned?'محظور':'نشط'}</b><small>حالة الحساب</small></div><div class="stat"><b style="font-size:16px">${admAgo(d.last_sign_in_at)}</b><small>آخر دخول</small></div><div class="stat"><b style="font-size:16px">${admDay(d.created_at)}</b><small>تاريخ التسجيل</small></div></div>
+  <div class="card" style="font-size:13.5px;line-height:2"><div>مزوّد الدخول: <b>${esc(d.provider||'—')}</b></div><div>الإيميل مؤكد: <b>${d.email_confirmed?'نعم':'لا'}</b></div><div>الأجهزة: <b>${esc(pl)}</b></div><div>أول دخول مسجّل: <b>${admTime(d.first_login)}</b></div><div>معرّف الحساب: <bdi dir="ltr" style="font-size:11.5px;color:var(--mut);word-break:break-all">${esc(d.id||'')}</bdi></div></div>
+  <h3>آخر دخول</h3>${rec.length?rec.map(r=>`<div class="card" style="margin:8px 0;padding:12px;font-size:13px">${admTime(r.created_at)} · ${admDev(r)}</div>`).join(''):'<p class="sub">ما فيه دخول مسجّل لهذا الحساب بعد.</p>'}
+  <div class="acts" style="margin-top:14px"><button class="btn sm" data-act="mail">نسخ الإيميل</button><button class="btn sm" data-act="id">نسخ المعرّف</button>${mine?'':`<button class="btn sm danger" data-act="ban" data-to="${d.banned?0:1}">${d.banned?'فك الحظر':'حظر'}</button><button class="btn sm danger" data-act="del">حذف الحساب</button>`}</div>`;
+}
+function admTools(c){
+  c=c||{};const ann=c.announcement||'',mt=c.maintenance||'';
+  return `<h3 style="margin-top:14px">إعلان لكل المستخدمين</h3><p class="sub">يطلع لهم كشريط فوق التطبيق مرة وحدة ويقدرون يغلقونه.</p><textarea id="annT" maxlength="280" rows="3" style="width:100%">${esc(ann)}</textarea><div class="acts" style="margin-top:10px"><button class="btn primary" id="annPub" style="margin:0;flex:1">نشر</button><button class="btn" id="annOff">إيقاف الإعلان</button></div>
+  <h3>وضع الصيانة</h3><p class="sub">${mt?'🔴 مفعّل الحين: المستخدمين يشوفون شاشة الصيانة.':'🟢 مطفي: التطبيق شغّال عادي.'} الشاشة تطلع لهم عند فتح التطبيق، وأنت تقدر تدخل من رابط «هنا» اللي فيها.</p><textarea id="mtT" maxlength="280" rows="3" style="width:100%">${esc(mt||'التطبيق تحت الصيانة بسيطة، نرجع لكم قريباً 🤍')}</textarea><div class="acts" style="margin-top:10px"><button class="btn primary" id="mtOn" style="margin:0;flex:1">تفعيل الصيانة</button><button class="btn" id="mtOff">إيقافها</button></div>
+  <h3>تنظيف البيانات</h3><p class="sub">يحذف سجل الزيارات القديم (الأرقام المجمّعة تنقص معه). حسابات المستخدمين ما تتأثر.</p><div class="toolsrow"><select id="purgeD"><option value="30">أقدم من 30 يوم</option><option value="90" selected>أقدم من 90 يوم</option><option value="180">أقدم من 180 يوم</option><option value="365">أقدم من سنة</option></select><button class="btn sm danger" id="purgeGo">حذف</button></div>`;
+}
 //#R-END
-const A={tab:'ov',d:null,u:[],uTotal:0,q:''};
+const A={tab:'ov',d:null,u:[],uTotal:0,q:'',f:'all'};
 async function admRpc(fn,body){
   const t=await accessToken();if(!t)throw{status:0};
   const r=await fetch(SUPA+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SUPA_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body||{})});
   if(!r.ok)throw{status:r.status};
   return r.json();
 }
-async function adminPanel(){
-  const old=$('#adminP');if(old)old.remove();
-  try{A.d=await admRpc('admin_stats')}catch(e){return e&&(e.status===401||e.status===403)?'denied':'error'}
-  A.tab='ov';A.u=[];A.uTotal=0;A.q='';
+// keepTab: عند التحديث نبقى في نفس التبويب، واللوحة القديمة تبقى ظاهرة لين تجهز الجديدة (بدون وميض)
+async function adminPanel(keepTab){
+  let st;try{st=await admRpc('admin_stats')}catch(e){return e&&(e.status===401||e.status===403)?'denied':'error'}
+  const old=$('#adminP'),sc=old?old.scrollTop:0;
+  A.d=st;A.u=[];A.uTotal=0;
+  if(keepTab)A.tab=keepTab;else{A.tab='ov';A.q='';A.f='all'}
   const me=String(userInfo().email||'').toLowerCase();
   const P=document.createElement('div');P.id='adminP';
-  P.style.cssText='position:fixed;inset:0;z-index:98;background:var(--bg);color:var(--tx);overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 28px)';
-  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px"><button data-t="ov">نظرة عامة</button><button data-t="us">المستخدمون</button><button data-t="an">إعلان</button></div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admBody"></div></div>`;
+  P.style.cssText='position:fixed;inset:0;z-index:120;background:var(--bg);color:var(--tx);overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 28px)';
+  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px"><button data-t="ov">نظرة عامة</button><button data-t="act">النشاط</button><button data-t="us">المستخدمون</button><button data-t="tools">أدوات</button></div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admBody"></div></div>`;
   document.body.appendChild(P);
+  if(old)old.remove();
   const body=$('#admBody',P);
-  const msg=t=>{const m=$('#admMsg',P);m.textContent=t;m.style.display=t?'block':'none';clearTimeout(msg.t);if(t)msg.t=setTimeout(()=>{m.style.display='none'},4000)};
+  const msg=t=>{const m=$('#admMsg',P);m.textContent=t;m.style.display=t?'block':'none';clearTimeout(msg.t);if(t)msg.t=setTimeout(()=>{m.style.display='none'},4500)};
+  const copy=async t=>{
+    try{await navigator.clipboard.writeText(t);return true}catch{}
+    try{const x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;opacity:0';document.body.appendChild(x);x.select();const ok=document.execCommand('copy');x.remove();return ok}catch{return false}
+  };
   const paint=()=>{
-    $('#admList',P).innerHTML=admUserRows(A.u,me);
+    const l=$('#admList',P);if(!l)return;
+    l.innerHTML=admUserRows(A.u);
     $('#admCount',P).textContent=A.uTotal?'('+nf(A.uTotal)+')':'';
     $('#admMore',P).style.display=A.u.length<A.uTotal?'block':'none';
   };
   const loadUsers=async reset=>{
     if(reset)A.u=[];
-    try{const r=await admRpc('admin_users',{p_search:A.q,p_limit:50,p_offset:A.u.length});A.u=A.u.concat(r.rows||[]);A.uTotal=Number(r.total)||0;paint()}
+    try{const r=await admRpc('admin_users',{p_search:A.q,p_limit:50,p_offset:A.u.length,p_filter:A.f});A.u=A.u.concat(r.rows||[]);A.uTotal=Number(r.total)||0;paint()}
     catch{msg('ما قدرت أجيب القائمة')}
   };
   const csv=()=>{
     const q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"';
     return ['email,name,registered,last_sign_in,provider,banned'].concat(A.u.map(u=>[u.email,u.name,u.created_at,u.last_sign_in_at,u.provider,u.banned].map(q).join(','))).join('\n');
   };
-  const copy=async t=>{
-    try{await navigator.clipboard.writeText(t);return true}catch{}
-    try{const x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;opacity:0';document.body.appendChild(x);x.select();const ok=document.execCommand('copy');x.remove();return ok}catch{return false}
+  const openUser=async uid=>{
+    body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
+    let d;try{d=await admRpc('admin_user_detail',{p_user:uid})}catch{body.innerHTML='';A.tab='us';await show();msg('ما قدرت أفتح بيانات الحساب');return}
+    if(!d){A.tab='us';await show();msg('الحساب غير موجود');return}
+    body.innerHTML=admUserDetail(d,String(d.email||'').toLowerCase()===me);
+    $('#admBack',P).onclick=()=>{A.tab='us';show()};
+    body.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{
+      const k=b.dataset.act;
+      if(k==='mail'||k==='id'){msg(await copy(k==='mail'?d.email||'':d.id)?'تم النسخ':'ما قدرت أنسخ');return}
+      try{
+        if(k==='ban'){
+          const to=b.dataset.to==='1';
+          if(to&&!confirm('تحظر هذا الحساب؟ ما راح يقدر يسجّل دخول.'))return;
+          await admRpc('admin_set_ban',{p_user:uid,p_ban:to});
+          const u=A.u.find(x=>x.id===uid);if(u)u.banned=to;
+          await openUser(uid);msg(to?'تم الحظر':'تم فك الحظر');
+        }else if(k==='del'){
+          if(prompt('حذف الحساب نهائي ولا يمكن التراجع عنه. اكتب كلمة: حذف')!=='حذف')return;
+          await admRpc('admin_delete_user',{p_user:uid});
+          A.u=A.u.filter(x=>x.id!==uid);A.uTotal=Math.max(0,A.uTotal-1);
+          A.tab='us';await show();msg('تم حذف الحساب');
+        }
+      }catch{msg('ما تمت العملية (ممكن للحساب بيانات مرتبطة)')}
+    });
   };
   const show=async()=>{
     P.querySelectorAll('#admTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===A.tab));
     if(A.tab==='ov')body.innerHTML=admOverview(A.d);
-    else if(A.tab==='us'){
-      body.innerHTML=`<h3 style="margin-top:14px">المستخدمون <span id="admCount" style="color:var(--mut);font-size:14px"></span></h3><div class="toolsrow"><input id="admQ" placeholder="ابحث بالاسم أو الإيميل" value="${esc(A.q)}"><button class="btn sm" id="admCsv">نسخ القائمة</button></div><div id="admList"></div><button class="btn sm" id="admMore" style="width:100%;display:none">عرض المزيد</button>`;
+    else if(A.tab==='act'){
+      body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
+      try{const d=await admRpc('admin_activity');if(A.tab==='act')body.innerHTML=admActivity(d)}catch{body.innerHTML='';msg('ما قدرت أجيب النشاط')}
+    }else if(A.tab==='us'){
+      body.innerHTML=`<h3 style="margin-top:14px">المستخدمون <span id="admCount" style="color:var(--mut);font-size:14px"></span></h3><div class="toolsrow"><input id="admQ" placeholder="ابحث بالاسم أو الإيميل" value="${esc(A.q)}"><button class="btn sm" id="admCsv">نسخ القائمة</button></div><div class="chips" id="admF" style="margin:0 0 6px">${[['all','الكل'],['active24','دخلوا اليوم'],['new7','جدد'],['banned','محظورين']].map(([k,l])=>`<span class="chip ${A.f===k?'on':''}" data-f="${k}">${l}</span>`).join('')}</div><div id="admList"></div><button class="btn sm" id="admMore" style="width:100%;display:none">عرض المزيد</button>`;
       let tm;$('#admQ',P).oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{A.q=e.target.value.trim();loadUsers(true)},350)};
       $('#admMore',P).onclick=()=>loadUsers(false);
       $('#admCsv',P).onclick=async()=>msg(A.u.length?(await copy(csv())?'تم نسخ '+A.u.length+' مستخدم':'ما قدرت أنسخ'):'ما فيه شي للنسخ');
+      $('#admF',P).onclick=e=>{const c=e.target.closest('[data-f]');if(!c)return;A.f=c.dataset.f;P.querySelectorAll('#admF .chip').forEach(x=>x.classList.toggle('on',x===c));loadUsers(true)};
+      $('#admList',P).onclick=e=>{const c=e.target.closest('[data-uid]');if(c)openUser(c.dataset.uid)};
       paint();if(!A.u.length)loadUsers(true);
     }else{
-      body.innerHTML=admAnnHtml('');
-      fetch(SUPA+'/rest/v1/app_config?key=eq.announcement&select=value',{headers:{apikey:SUPA_KEY}}).then(r=>r.json()).then(j=>{const t=$('#annT',P);if(t&&j[0])t.value=j[0].value||''}).catch(()=>{});
-      const send=async v=>{try{await admRpc('admin_set_announcement',{p_text:v});msg(v?'تم نشر الإعلان':'تم إيقاف الإعلان');if(!v)$('#annT',P).value=''}catch{msg('ما تمت العملية')}};
-      $('#annPub',P).onclick=()=>{const v=$('#annT',P).value.trim();if(!v){msg('اكتب نص الإعلان أول');return}send(v)};
-      $('#annOff',P).onclick=()=>send('');
+      body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
+      let c={};
+      try{const r=await fetch(SUPA+'/rest/v1/app_config?key=in.(announcement,maintenance)&select=key,value',{headers:{apikey:SUPA_KEY}});if(r.ok)(await r.json()).forEach(x=>c[x.key]=x.value)}catch{}
+      if(A.tab!=='tools')return;
+      body.innerHTML=admTools(c);
+      const setCfg=async(k,v,ok)=>{try{await admRpc('admin_set_config',{p_key:k,p_value:v});msg(ok);if(k==='maintenance'){c.maintenance=v;body.innerHTML=admTools(c);bindTools()}}catch{msg('ما تمت العملية')}};
+      const bindTools=()=>{
+        $('#annPub',P).onclick=()=>{const v=$('#annT',P).value.trim();if(!v){msg('اكتب نص الإعلان أول');return}setCfg('announcement',v,'تم نشر الإعلان')};
+        $('#annOff',P).onclick=()=>{$('#annT',P).value='';setCfg('announcement','','تم إيقاف الإعلان')};
+        $('#mtOn',P).onclick=()=>{const v=$('#mtT',P).value.trim();if(!v){msg('اكتب رسالة الصيانة أول');return}if(confirm('تفعّل وضع الصيانة؟ المستخدمين ما راح يقدرون يستخدمون التطبيق لين توقفه.'))setCfg('maintenance',v,'تم تفعيل الصيانة')};
+        $('#mtOff',P).onclick=()=>{setCfg('maintenance','','تم إيقاف الصيانة');const m=$('#maint');if(m)m.remove()};
+        $('#purgeGo',P).onclick=async()=>{const d=Number($('#purgeD',P).value);if(!confirm('تحذف سجل الزيارات الأقدم من '+d+' يوم؟'))return;try{const r=await admRpc('admin_purge_events',{p_days:d});msg('تم حذف '+nf(r.deleted)+' سجل')}catch{msg('ما تمت العملية')}};
+      };
+      bindTools();
     }
   };
   $('#admTabs',P).onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;A.tab=b.dataset.t;show()};
-  P.addEventListener('click',async e=>{
-    const b=e.target.closest('[data-ban]');if(!b)return;
-    const to=b.dataset.to==='1';
-    if(to&&!confirm('تحظر هذا الحساب؟ ما راح يقدر يسجّل دخول.'))return;
-    try{await admRpc('admin_set_ban',{p_user:b.dataset.ban,p_ban:to});const u=A.u.find(x=>x.id===b.dataset.ban);if(u)u.banned=to;paint();msg(to?'تم الحظر':'تم فك الحظر')}
-    catch{msg('ما تمت العملية')}
-  });
   $('#admX',P).onclick=()=>P.remove();
-  $('#admR',P).onclick=()=>adminPanel();
-  show();
+  $('#admR',P).onclick=async e=>{
+    const b=e.currentTarget;b.disabled=true;b.textContent='جاري…';
+    const r=await adminPanel(A.tab);
+    if(r!=='ok'){b.disabled=false;b.textContent='تحديث';msg('ما قدرت أحدّث، تأكد من النت وجرّب مرة ثانية')}
+  };
+  await show();
+  P.scrollTop=sc;
   return'ok';
 }
 
@@ -3288,8 +3370,8 @@ let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hid
   S.tab='home';render({animateTab:true});backfillThumbs();if(!cfg.agreed)welcome();else if(PROXY&&!session&&!cfg.loginSkipped)loginScreen();storageCheck();
   if(authError)toast(authError,1);
   if(justSignedIn){toast('تم تسجيل الدخول ✓');track('login')}
-  trackVisit();loadAnnouncement();
-  {let want=false;try{want=localStorage.getItem('admIntent')==='1';localStorage.removeItem('admIntent')}catch{}if(want&&session)adminEntry()}
+  trackVisit();loadConfig();
+  {let want=false;try{want=localStorage.getItem('admIntent')==='1';localStorage.removeItem('admIntent')}catch{}if(want&&session)adminOpen()}
   checkReminder();setInterval(checkReminder,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminder()});
   refreshAppIcon();
 
