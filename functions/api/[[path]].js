@@ -1,11 +1,13 @@
 const SUPA = "https://shzersgqukwbqrxnagrr.supabase.co";
 const PUB = "sb_publishable_v5O4BVtBkFx8gS_lSYiejg_EPR9dBKA"; // مفتاح عام
 const MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash"]; // نص فقط، الصور مقفلة
-const DAILY = 30, MONTHLY = 300, TEXT_DAILY = 150;
+const MONTHLY_TOKENS = 500000; // حصة كل مستخدم في الشهر = 100%
+const TEXT_DAILY = 150; // حد أمان لعدد الطلبات في اليوم
 
-const json = (o, status = 200) =>
-  new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json" } });
+const json = (o, status = 200, extra = {}) =>
+  new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", ...extra } });
 const fail = (message, status) => json({ error: { message } }, status);
+const percentLeft = (used) => Math.max(0, Math.ceil(100 - (used * 100) / MONTHLY_TOKENS));
 
 export async function onRequest({ request: req, env }) {
   const url = new URL(req.url);
@@ -32,10 +34,25 @@ export async function onRequest({ request: req, env }) {
     return r.json();
   };
 
+  let dev = false;
   try {
-    if (me) return json(await rpc("consume_credit", { p_user: id, p_cost: 0, p_daily: DAILY, p_monthly: MONTHLY }));
-    if (!(await rpc("consume_text", { p_user: id, p_limit: TEXT_DAILY })))
-      return fail("وصلت الحد اليومي للتنسيق، ارجع بكرة 🤍", 402);
+    // المطوّر = نفس فحص لوحة المطوّر: قاعدة البيانات ترفض admin_stats لغيره
+    const a = await fetch(`${SUPA}/rest/v1/rpc/admin_stats`, {
+      method: "POST",
+      headers: { apikey: PUB, Authorization: auth, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    dev = a.ok;
+
+    if (dev) {
+      if (me) return json({ unlimited: true, percent_left: 100 });
+    } else {
+      const used = Number(await rpc("add_tokens", { p_user: id, p_tokens: 0 }));
+      if (me) return json({ unlimited: false, percent_left: percentLeft(used) });
+      if (used >= MONTHLY_TOKENS) return fail("خلص رصيدك لهذا الشهر، يتجدد أول الشهر الجاي 🤍", 402);
+      if (!(await rpc("consume_text", { p_user: id, p_limit: TEXT_DAILY })))
+        return fail("وصلت الحد اليومي للتنسيق، ارجع بكرة 🤍", 402);
+    }
   } catch (e) {
     console.error(e.message);
     return fail("credits unavailable", 500);
@@ -48,5 +65,17 @@ export async function onRequest({ request: req, env }) {
     headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_KEY },
     body,
   });
-  return new Response(r.body, { status: r.status, headers: { "Content-Type": "application/json" } });
+  const text = await r.text();
+  const headers = { "Content-Type": "application/json" };
+  if (dev) headers["x-unlimited"] = "1";
+  else if (r.ok) {
+    try {
+      const tokens = Number(JSON.parse(text).usageMetadata?.totalTokenCount) || 0;
+      const used = Number(await rpc("add_tokens", { p_user: id, p_tokens: tokens }));
+      headers["x-percent-left"] = String(percentLeft(used));
+    } catch (e) {
+      console.error(e.message);
+    }
+  }
+  return new Response(text, { status: r.status, headers });
 }
