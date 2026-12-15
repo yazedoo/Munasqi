@@ -1263,12 +1263,59 @@ async function weather(city){
   }catch{return''}
 }
 
-function shrink(file,max=1024){return new Promise((ok,no)=>{
-  const im=new Image(),u=URL.createObjectURL(file);
-  im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');
-    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');
-    x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.88))};
-  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('ما قدرت أقرأ الصورة، جرّب JPG أو PNG'))};im.src=u})}
+let heicConverterPromise=null;
+async function convertHeicForBrowser(file){
+  if(!heicConverterPromise){
+    heicConverterPromise=new Promise((resolve,reject)=>{
+      if(typeof window.heic2any==='function')return resolve(window.heic2any);
+      const script=document.createElement('script');
+      script.src='https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+      script.onload=()=>typeof window.heic2any==='function'?resolve(window.heic2any):reject(new Error('تعذّر تحميل محوّل HEIC'));
+      script.onerror=()=>reject(new Error('تعذّر تحميل محوّل HEIC؛ تأكد من اتصال الإنترنت'));
+      document.head.appendChild(script);
+    });
+  }
+  const convert=await heicConverterPromise;
+  const result=await convert({blob:file,toType:'image/jpeg',quality:.9});
+  return Array.isArray(result)?result[0]:result;
+}
+async function shrink(file,max=1024){
+  if(!file)throw new Error('ما تم اختيار صورة');
+  if(file.size>50*1024*1024)throw new Error('حجم الصورة أكبر من 50 ميجابايت؛ اختر صورة أصغر');
+  const name=(file.name||'').toLowerCase();
+  const isHeic=/\.(heic|heif)$/.test(name)||/image\/(heic|heif)/i.test(file.type||'');
+  let source=file;
+  const drawBlob=async blob=>{
+    let bitmap=null;
+    try{
+      if('createImageBitmap' in window)bitmap=await createImageBitmap(blob);
+      if(bitmap){
+        const k=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
+        const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bitmap.width*k));c.height=Math.max(1,Math.round(bitmap.height*k));
+        const x=c.getContext('2d');if(!x)throw new Error('تعذّر تجهيز الصورة');
+        x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bitmap,0,0,c.width,c.height);bitmap.close?.();
+        return c.toDataURL('image/jpeg',.88);
+      }
+    }catch(e){try{bitmap?.close?.()}catch{}}
+    const u=URL.createObjectURL(blob);
+    try{
+      const im=new Image();
+      await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=()=>reject(new Error('صيغة الصورة غير مدعومة في هذا المتصفح'));im.src=u});
+      const k=Math.min(1,max/Math.max(im.naturalWidth||im.width,im.naturalHeight||im.height));
+      const c=document.createElement('canvas');c.width=Math.max(1,Math.round((im.naturalWidth||im.width)*k));c.height=Math.max(1,Math.round((im.naturalHeight||im.height)*k));
+      const x=c.getContext('2d');if(!x)throw new Error('تعذّر تجهيز الصورة');
+      x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+      return c.toDataURL('image/jpeg',.88);
+    }finally{URL.revokeObjectURL(u)}
+  };
+  try{return await drawBlob(source)}catch(firstError){
+    if(isHeic){
+      try{source=await convertHeicForBrowser(file);return await drawBlob(source)}
+      catch(convertError){throw new Error('تعذّر فتح صورة HEIC/HEIF. تأكد من الإنترنت أو حوّلها إلى JPG؛ '+(convertError.message||''))}
+    }
+    throw new Error('تعذّر قراءة الصورة ('+(file.type||name.split('.').pop()||'صيغة غير معروفة')+'). جرّب JPG أو PNG أو WebP أو AVIF.');
+  }
+}
 
 // ====== الدفعة الثانية: 1) «قيّم لبسي» من صورة المراية وتعديل من الخزانة ======
 const MIRROR_SCHEMA={
@@ -1955,10 +2002,10 @@ function closet(){
     <h2 style="margin:0 0 6px">🤳 استخرج القطع من صور لبسك</h2>
     <p class="sub" style="margin:0 0 12px">ارفع صورة سيلفي قدام المراية أو صورة طلعة قديمة، وGemini يطلع كل القطع اللي فيها (قميص، بنطال، حذاء، جاكيت…) ويضيفها لخزانتك بضغطة.</p>
     <button class="btn primary" style="margin-top:0" id="outfitPickBtn">✨ ارفع صورة إطلالة واستخرج القطع</button>
-    <input type="file" id="outfitFile" accept="image/*" multiple class="hide">
+    <input type="file" id="outfitFile" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" multiple class="hide">
   </div>
   <div class="drop" id="drop">📷 أو ارفع صور قطع منفردة (تقدر ترفع كم صورة مرة وحدة)<br><small style="color:var(--mut)">قطعة وحدة في كل صورة</small></div>
-  <input type="file" id="file" accept="image/*" multiple class="hide"><div id="prog"></div>
+  <input type="file" id="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" multiple class="hide"><div id="prog"></div>
   <div class="toolsrow"><input type="text" id="wardrobeSearch" placeholder="ابحث بالاسم أو اللون" value="${esc(S.search)}"><select id="seasonFilter"><option value="all">كل المواسم</option><option value="summer" ${S.filterSeason==='summer'?'selected':''}>صيفي</option><option value="winter" ${S.filterSeason==='winter'?'selected':''}>شتوي</option></select></div>
   <div class="toolsrow"><select id="sortSel">${[['new','الأحدث'],['most','الأكثر ارتداءً'],['least','الأقل ارتداءً'],['name','الاسم'],['price','الأغلى']].map(([v,l])=>`<option value="${v}" ${(S.sort||'new')===v?'selected':''}>${l}</option>`).join('')}</select><select id="colorSel"><option value="">كل الألوان</option>${[...new Set(S.items.flatMap(i=>i.colors||[]))].map(c=>`<option ${S.color===c?'selected':''}>${esc(c)}</option>`).join('')}</select><select id="formSel">${[['','كل المستويات'],['low','رياضي'],['mid','كاجوال'],['high','رسمي']].map(([v,l])=>`<option value="${v}" ${(S.form||'')===v?'selected':''}>${l}</option>`).join('')}</select><span class="chip ${S.favOnly?'on':''}" id="favOnly" style="align-self:center">♥ المفضلة</span></div>
   <div class="acts"><button class="btn sm" id="gapAnalysis">حلّل خزانتي واقترح القطع الناقصة</button></div><div id="gapResult"></div>
@@ -2075,14 +2122,14 @@ function toolsPage(){
  <div class="statgrid"><div class="stat"><b>${total.toFixed(0)}</b><small>قيمة الخزانة المسجلة</small></div><div class="stat"><b>${S.items.reduce((a,i)=>a+(Number(i.worn)||0),0)}</b><small>مرات ارتداء مسجلة</small></div></div>
 
  ${(()=>{const s=streakInfo();return `<div class="card" style="margin-top:12px"><h2 style="margin-top:0">🔥 تحدي عدم التكرار</h2><div class="statgrid" style="margin-top:0"><div class="stat"><b>${s.streak}</b><small>أيام متتالية بدون تكرار</small></div><div class="stat"><b>${s.best}</b><small>أفضل رقم لك</small></div></div><div class="streakdots">${s.dots.map(d=>`<span class="${d.c}">${d.t}<small>${d.l}</small></span>`).join('')}</div><p class="sub" style="margin:10px 0 0">${s.badge} · ${s.msg}</p></div>`})()}
- <div class="card"><h2 style="margin-top:0">🪞 قيّم لبسي (صورة المراية)</h2><p class="sub">ارفع صورة لبسك قدام المراية وأعطيك درجة وصراحة وتعديل من خزانتك يقلل التكلفة.</p><input type="file" id="mirrorFile" accept="image/*" class="hide"><button class="btn" id="mirrorPickBtn">📷 اختر صورة المراية</button><div id="mirrorPreview" style="margin-top:10px">${mirrorImg?`<img src="${mirrorImg}" style="width:120px;height:140px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">`:''}</div><input type="text" id="mirrorOccasion" placeholder="المناسبة أو الطلعة (اختياري، مثل: عشاء أو دوام)" style="margin-top:10px"><button class="btn primary" id="mirrorEvalBtn">قيّم لبسي الآن</button><div id="mirrorEvalResult"></div></div>
+ <div class="card"><h2 style="margin-top:0">🪞 قيّم لبسي (صورة المراية)</h2><p class="sub">ارفع صورة لبسك قدام المراية وأعطيك درجة وصراحة وتعديل من خزانتك يقلل التكلفة.</p><input type="file" id="mirrorFile" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" class="hide"><button class="btn" id="mirrorPickBtn">📷 اختر صورة المراية</button><div id="mirrorPreview" style="margin-top:10px">${mirrorImg?`<img src="${mirrorImg}" style="width:120px;height:140px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">`:''}</div><input type="text" id="mirrorOccasion" placeholder="المناسبة أو الطلعة (اختياري، مثل: عشاء أو دوام)" style="margin-top:10px"><button class="btn primary" id="mirrorEvalBtn">قيّم لبسي الآن</button><div id="mirrorEvalResult"></div></div>
 
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">🧳 تخطيط السفر والأسبوع بضغطة</h2><p class="sub">اكتب وجهتك أو أسبوعك وعدد الأيام، وأجهّز لك شنطة متداخلة وطقس الأيام بدون تكرار غير مبرر.</p><input type="text" id="tripDestInp" placeholder="مثال: سفر 4 أيام لدبي أو أسبوع عمل في الرياض"><div class="toolsrow"><select id="tripDaysSel">${[2,3,4,5,6,7].map(d=>`<option value="${d}" ${d===4?'selected':''}>${d} أيام</option>`).join('')}</select><select id="tripModeSel"><option value="trip">سفر / رحلة</option><option value="week">أسبوع كامل</option></select></div><button class="btn primary" id="tripPlanBtn">جهّز الشنطة والخطة بضغطة</button><div id="tripPlannerResult"></div></div>
 
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">🏷️ بيع القطع غير المستخدمة</h2><p class="sub">رصد القطع الراكدة (${daysLimit} يوم+) وصياغة إعلان جاهز (عنوان، وصف، سعر مقترح) للنشر في حراج أو إنستغرام.</p>${staleItems.length?`<div class="toolsrow"><select id="sellItemSel">${staleItems.map(i=>`<option value="${i.id}">${esc(i.name)} (${CAT[i.category]})</option>`).join('')}</select><select id="sellPlatformSel"><option value="حراج">حراج</option><option value="إنستغرام">إنستغرام</option></select></div><button class="btn primary" id="makeSellAdBtn">صغ إعلان البيع الجاهز</button>`:`<p class="sub">ما عندك قطع راكدة حالياً — تقدر تختار أي قطعة من خزانتك لصياغة إعلان لها:</p><div class="toolsrow"><select id="sellItemSel">${S.items.map(i=>`<option value="${i.id}">${esc(i.name)}</option>`).join('')}</select><select id="sellPlatformSel"><option value="حراج">حراج</option><option value="إنستغرام">إنستغرام</option></select></div><button class="btn primary" id="makeSellAdBtn">صغ إعلان البيع الجاهز</button>`}</div>
 
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">💬 مساعد الأزياء بالمحادثة</h2><textarea id="stylistAsk" rows="3" placeholder="مثلاً: نسّق لي كاجوال للجامعة من ملابسي..."></textarea><button class="btn primary" id="askStylist">اسأل Gemini</button><div class="chips">${[['☀️ إطلالة اليوم','اقترح لي إطلالة اليوم من خزانتي، متنوعة ومناسبة للاستخدام اليومي.'],['🧳 قائمة سفر','جهز قائمة ملابس لسفر 3 أيام من خزانتي مع توضيح القطع الناقصة.'],['🎨 تناسق الألوان','اقترح تناسق ألوان بين قطع خزانتي وأي ألوان تنقصني.'],['🔁 قطع مهملة','كيف أستفيد من القطع اللي ما ألبسها كثير في خزانتي؟']].map(([l,q])=>`<span class="chip" data-q="${esc(q)}">${l}</span>`).join('')}${['جامعة','دوام','زواج','سفر','عشاء','رياضة'].map(x=>`<span class="chip" data-occasion="${x}">${x}</span>`).join('')}</div><div id="stylistAnswer"></div></div>
- <div class="card" style="margin-top:12px"><h2 style="margin-top:0">📸 مساعد التسوق بالصور</h2><p class="sub">ارفع صورة قطعة عجبتك، وGemini يحلّلها ويقترح لك شبيه لها من خزانتك أو يدوّر لك على الويب.</p><input type="file" id="visShopFile" accept="image/*" class="hide"><button class="btn" id="visShopPick">📷 اختر صورة قطعة للتسوق</button><div id="visShopPreview" style="margin-top:10px"></div><button class="btn primary" id="visShopRun">حلّل الصورة وابحث عن مشابه</button><div id="visShopResult"></div></div>
+ <div class="card" style="margin-top:12px"><h2 style="margin-top:0">📸 مساعد التسوق بالصور</h2><p class="sub">ارفع صورة قطعة عجبتك، وGemini يحلّلها ويقترح لك شبيه لها من خزانتك أو يدوّر لك على الويب.</p><input type="file" id="visShopFile" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" class="hide"><button class="btn" id="visShopPick">📷 اختر صورة قطعة للتسوق</button><div id="visShopPreview" style="margin-top:10px"></div><button class="btn primary" id="visShopRun">حلّل الصورة وابحث عن مشابه</button><div id="visShopResult"></div></div>
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">🔎 ابحث عن ملابس تشبه وصفك</h2><p class="sub">اوصف القطعة اللي تدور عليها، وGemini يحلّل وصفك ويدوّر لك على الويب عن متاجر وقطع شبيهة.</p><textarea id="fashionSearchAsk" rows="4" placeholder="مثلاً: جاكيت رجالي أوفرسايز بلون زيتي، قصير قليلًا، بأزرار معدنية وجيوب أمامية... "></textarea><div class="toolsrow"><select id="fashionSearchType"><option value="any">كل أنواع المتاجر</option><option value="store">متاجر ملابس معروفة</option><option value="budget">خيارات اقتصادية</option><option value="premium">علامات ومتاجر مميزة</option></select><select id="fashionSearchCountry"><option value="Saudi Arabia">السعودية</option><option value="United Arab Emirates">الإمارات</option><option value="Kuwait">الكويت</option><option value="Qatar">قطر</option><option value="United States">عالمي</option></select></div><button class="btn primary" id="fashionSearchBtn">ابحث عن قطع مشابهة</button><div id="fashionSearchResult"></div><p class="sub" style="font-size:12px">النتائج روابط بحث وصفحات متاجر عامة، فتأكد من توفر القطعة والسعر وسياسة الاستبدال قبل لا تشتري.</p></div>
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">📅 تقويم الإطلالات</h2><label class="lbl">اختر التاريخ</label><input type="date" id="planDate" value="${today}"><label class="lbl">الإطلالة المحفوظة</label><select id="planLook"><option value="">اختر إطلالة</option>${opts}</select><div class="acts"><button class="btn sm" id="addPlan">أضف للتقويم</button><button class="btn sm" id="weekCardBtn">📲 بطاقة أسبوعي</button></div><div id="plansList">${extra.plans.map((p,n)=>`<div class="note">${esc(p.date)} — ${esc((S.outfits.find(o=>o.id===p.lookId)||{}).title||'إطلالة')} <button class="btn sm danger" data-plan-del="${n}">حذف</button></div>`).join('')||'<p class="sub">لا توجد خطط بعد.</p>'}</div></div>
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">🛍️ قائمة المشتريات</h2><div class="toolsrow"><input id="shoppingInput" type="text" placeholder="قطعة تحتاجها"><button class="btn sm" id="addShopping">إضافة</button></div><div id="shoppingList">${extra.shopping.map((x,n)=>`<div class="note">${esc(x)} <button class="btn sm danger" data-shop-del="${n}">حذف</button></div>`).join('')||'<p class="sub">القائمة فارغة.</p>'}</div></div>
@@ -2170,7 +2217,7 @@ function settingsAll(){
     <label class="lbl" style="margin-top:0">صورة التجربة الافتراضية</label>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       ${extra.userPhoto?`<img src="${extra.userPhoto}" style="width:72px;height:88px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">`:'<span class="sub" style="margin:0">ما فيه صورة شخصية محفوظة</span>'}
-      <input type="file" id="setPhotoInp" accept="image/*" class="hide">
+      <input type="file" id="setPhotoInp" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" class="hide">
       <button class="btn sm" id="setPhotoPick">📷 ${extra.userPhoto?'تغيير الصورة':'رفع صورة'}</button>
       ${extra.userPhoto?'<button class="btn sm danger" id="setPhotoDel">حذف الصورة</button>':''}
     </div>
@@ -2738,7 +2785,7 @@ function showOutfitCare(o){
 }
 function virtualTryOnModal(o){
   const sh=document.createElement('div');sh.className='sheet';
-  sh.innerHTML=`<div><h2 style="margin-top:0">🪞 التجربة الافتراضية على صورتك</h2><p class="sub">ارفع صورتك الشخصية وأوريك شكلك لابس إطلالة «${esc(o.title)}».</p><input type="file" id="tryPhotoInp" accept="image/*" class="hide"><button class="btn" id="tryPickBtn">📷 ${extra.userPhoto?'تغيير صورتك المحفوظة':'رفع صورتك'}</button>${extra.userPhoto?`<div style="margin-top:10px"><img src="${extra.userPhoto}" style="width:90px;height:110px;object-fit:cover;border-radius:12px;border:1px solid var(--line)"></div>`:''}<button class="btn primary" id="tryRunBtn">توليد التجربة الافتراضية</button><div id="tryOut" style="margin-top:12px"></div></div>`;
+  sh.innerHTML=`<div><h2 style="margin-top:0">🪞 التجربة الافتراضية على صورتك</h2><p class="sub">ارفع صورتك الشخصية وأوريك شكلك لابس إطلالة «${esc(o.title)}».</p><input type="file" id="tryPhotoInp" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" class="hide"><button class="btn" id="tryPickBtn">📷 ${extra.userPhoto?'تغيير صورتك المحفوظة':'رفع صورتك'}</button>${extra.userPhoto?`<div style="margin-top:10px"><img src="${extra.userPhoto}" style="width:90px;height:110px;object-fit:cover;border-radius:12px;border:1px solid var(--line)"></div>`:''}<button class="btn primary" id="tryRunBtn">توليد التجربة الافتراضية</button><div id="tryOut" style="margin-top:12px"></div></div>`;
   sh.onclick=e=>{if(e.target===sh)closeSheet(sh)};
   document.body.appendChild(sh);
   const fp=$('#tryPhotoInp',sh);
