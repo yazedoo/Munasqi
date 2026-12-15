@@ -971,7 +971,7 @@ document.addEventListener('click',async e=>{
 });
 
 // ====== عدّاد الزيارات (مجهول: رقم عشوائي بدون اسم أو بريد) ======
-const visitorId=(()=>{try{let v=localStorage.getItem('vid');if(!v){v=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);localStorage.setItem('vid',v)}return v}catch{return 'na'}})();
+const visitorId=(()=>{try{let v=localStorage.getItem('vid');if(!v){v=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);localStorage.setItem('vid',v)}return v}catch{return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)}})();
 function devPlatform(){
   const ua=navigator.userAgent||'';
   return /iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'iOS':/Android/.test(ua)?'Android':'Desktop';
@@ -989,8 +989,17 @@ function track(ev){
     // تسجيل الدخول فقط يُربط بالحساب؛ الزيارات العادية تبقى مجهولة
     if(ev==='login'&&session){const id=userInfo().id;if(id){h.Authorization='Bearer '+session.access_token;row.user_id=id}}
     fetch(SUPA+'/rest/v1/app_events',{method:'POST',keepalive:true,headers:h,body:JSON.stringify(row)}).catch(()=>{});
+    // IP is read server-side by the Edge Function; never request GPS or send a guessed IP from the browser.
+    fetch(SUPA+'/functions/v1/visitor-track',{method:'POST',keepalive:true,headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({visitor_id:visitorId,event:String(ev||'visit').slice(0,80),page:String(S.tab||location.pathname||'/').slice(0,180),referrer:document.referrer||'',language:String(navigator.language||'').slice(0,24),timezone:(Intl.DateTimeFormat().resolvedOptions().timeZone||'').slice(0,80),user_agent:ua,screen:row.screen,platform:row.platform})}).catch(()=>{});
   }catch{}
 }
+// نسجّل أسماء الصفحات والميزات فقط، من دون نصوص المستخدم أو محتوى الخزانة.
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-a],[data-go],[data-tool]');if(!el)return;
+  const key=el.dataset.a?'action':el.dataset.go?'navigation':'tool';
+  const value=el.dataset.a||el.dataset.go||el.dataset.tool||'';
+  if(value)track('feature:'+key+':'+String(value).slice(0,40));
+});
 // شاشة الصيانة (تُفعَّل من لوحة المطوّر)
 function showMaintenance(text){
   if($('#maint'))return;
@@ -1821,11 +1830,34 @@ async function markLookWorn(o){
 }
 
 // ====== الواجهة ======
+let latestRelease=null;
+async function loadLatestRelease(){
+  try{
+    const r=await fetch(SUPA+'/rest/v1/rpc/latest_app_release',{method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:'{}',cache:'no-store'});
+    if(!r.ok)return;const d=await r.json();if(!d||!d.version)return;latestRelease=d;render();
+  }catch{}
+}
+function releaseMarkup(){
+  if(!latestRelease)return '';
+  return `<section class="card" style="margin:0 0 14px;border:1px solid var(--gold);padding:14px"><div class="toolsrow"><b>✨ تحديث جديد · ${esc(latestRelease.version)}</b><small class="sub">${admDay(latestRelease.created_at)}</small></div><p style="white-space:pre-wrap;font-size:13px;line-height:1.8;margin:8px 0">${esc(latestRelease.whats_new||'')}</p><div class="acts"><button class="btn sm primary" data-release-open>عرض التحديث</button><button class="btn sm" data-release-dismiss>إخفاء</button></div></section>`;
+}
+function showReleasePopup(){
+  if(!latestRelease||latestRelease.placement!=='popup')return;
+  let seen='';try{seen=localStorage.getItem('releaseSeen')||''}catch{}if(seen===latestRelease.version)return;
+  const old=document.querySelector('#releasePopup');if(old)old.remove();
+  const el=document.createElement('div');el.id='releasePopup';el.style.cssText='position:fixed;inset:0;z-index:115;background:rgba(0,0,0,.68);display:grid;place-items:center;padding:22px';
+  el.innerHTML=`<div class="card" style="width:min(100%,520px);max-height:80vh;overflow:auto;padding:20px"><h2 style="margin-top:0">✨ تحديث جديد · ${esc(latestRelease.version)}</h2><p style="white-space:pre-wrap;line-height:1.9">${esc(latestRelease.whats_new||'')}</p><div class="acts"><button class="btn primary" id="releasePopupOk">تمام</button><button class="btn" id="releasePopupLink">فتح رابط التحديث</button></div></div>`;
+  document.body.appendChild(el);
+  const close=()=>{try{localStorage.setItem('releaseSeen',latestRelease.version)}catch{}el.remove()};
+  el.querySelector('#releasePopupOk').onclick=close;
+  el.querySelector('#releasePopupLink').onclick=()=>{if(latestRelease.url)window.open(latestRelease.url,'_blank','noopener,noreferrer');close()};
+}
 function render(opts={}){
   const a=$('#app');
   const pageChanged=lastRenderedMainTab!==null&&lastRenderedMainTab!==S.tab;
   const shouldFade=!!(opts.animateTab||opts.anim||pageChanged);
   lastRenderedMainTab=S.tab;
+  if(pageChanged&&typeof track==='function')track('page:'+S.tab);
   a.classList.toggle('noanim',!shouldFade);
   const IC={
   home:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
@@ -1839,6 +1871,12 @@ const tabs=[['home',IC.home,'الرئيسية'],['closet',IC.closet,'خزانت�
   const pages={home,closet,tools:toolsPage,settings,saved:()=>looksPage('المحفوظة',looks().filter(o=>o.saved),'ما عندك إطلالات محفوظة للحين.<br>اضغط «حفظ» على أي تنسيق يعجبك.'),history:()=>looksPage('الإطلالات السابقة',looks(),'ما سوّينا لك أي إطلالة للحين.')};
   const screenAnim=shouldFade?` enter-${navDir}`:'';
   a.innerHTML=`<main class="screen${screenAnim}" key="${S.tab}">${pages[S.tab]()}</main><nav class="tabsbar">${tabs.map(t=>`<button class="${S.tab===t[0]||(t[0]==='tools'&&(S.tab==='saved'||S.tab==='history'))?'on':''}" data-t="${t[0]}"><span class="ic">${t[1]}</span>${t[2]}</button>`).join('')}</nav>`;
+  if(latestRelease&&((S.tab==='home'&&['home','both'].includes(latestRelease.placement))||(S.tab==='settings'&&['settings','both'].includes(latestRelease.placement)))){
+    const main=a.querySelector('main.screen');if(main)main.insertAdjacentHTML('afterbegin',releaseMarkup());
+  }
+  a.querySelectorAll('[data-release-dismiss]').forEach(b=>b.onclick=()=>{latestRelease=null;render()});
+  a.querySelectorAll('[data-release-open]').forEach(b=>b.onclick=()=>{if(latestRelease?.url)window.open(latestRelease.url,'_blank','noopener,noreferrer')});
+  if(latestRelease?.placement==='popup')queueMicrotask(showReleasePopup);
   const nav=$('.tabsbar',a);
   if(nav){
     nav.querySelectorAll('button').forEach(b=>{
@@ -2751,10 +2789,12 @@ const LEGAL={
  privacy:`<h2 style="margin-top:0">خصوصيتك عندنا غالية 🤍</h2>
  <p class="sub">بدون تعقيد، هذا وش يصير ببياناتك بالضبط:</p>
  <h3>وين تنحفظ بياناتك؟</h3><p class="sub">خزانتك وصورك وإطلالاتك وتفضيلاتك كلها تنحفظ على جوالك بس، داخل المتصفح. ما نحفظ منها شي عندنا، وما نشوفها.</p>
- <h3>وش يطلع من جوالك؟</h3><p class="sub">• لما تطلب تحليل أو تنسيق، الصور والنصوص تمر عبر خدمة التطبيق وتروح لـ Google Gemini للمعالجة، وتنطبق عليها شروط Google.<br>• لو كتبت مدينتك للطقس، اسم المدينة يروح لخدمة Open-Meteo المجانية عشان تجيب الجو.<br>• رقم عشوائي مجهول مع نوع جهازك (آيفون/أندرويد/كمبيوتر) ولغته يُسجَّل عند فتح التطبيق وعند تسجيل الدخول، عشان نحسب عدد الزيارات.<br>• غير كذا ما يطلع شي.</p>
+ <h3>بيانات الزيارة</h3><p class="sub">لأمان الخدمة وقياس استخدامها، قد نسجّل عنوان IP، والدولة والمدينة التقريبيتين المستنتجتين منه، ونوع الجهاز والشركة المصنّعة ونظام التشغيل والمتصفح وإصداره، ووقت الزيارة والمنطقة الزمنية واللغة ومصدر الوصول، وعدد الزيارات وآخر زيارة والصفحات والميزات المستخدمة. نستخدم معرّفاً عشوائياً للتمييز بين الزائر الجديد والعائد. لا نطلب موقع GPS ولا نجمع محتوى خزانتك ضمن تحليلات الزيارة. الموقع المستنتج من IP تقريبي وقد يكون غير دقيق، خصوصاً عند استخدام VPN أو شبكات الهاتف.</p>
+ <h3>وش يطلع من جوالك؟</h3><p class="sub">• عند طلب تحليل أو تنسيق، الصور والنصوص تمر عبر خدمة التطبيق إلى Google Gemini للمعالجة، وتنطبق عليها شروط Google.<br>• عند إدخال مدينة للطقس، يُرسل اسمها إلى Open-Meteo.<br>• بيانات الزيارة المذكورة أعلاه تُرسل إلى خادم التطبيق لتشغيل الإحصائيات وحماية الخدمة.<br>• لا نطلب جهات الاتصال أو الصور أو الموقع الدقيق لأغراض التحليلات.</p>
  
  <h3>حسابك</h3><p class="sub">لو سجّلت دخولك بحساب Google نحفظ اسمك وبريدك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك عشان نشغّل حسابك ورصيدك. ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك. يقدر مطوّر التطبيق يشوف هذي المعلومات لإدارة الخدمة، وخزانتك وصورك ما ترتبط بالحساب أبداً.</p>
-  <h3>بدون إعلانات</h3><p class="sub">ما فيه إعلانات ولا كوكيز للتتبع ولا أدوات تحليل من أطراف خارجية. الشي الوحيد اللي نعدّه هو عدد الزيارات وتسجيلات الدخول، بشكل مجهول تماماً.</p>
+  <h3>استخدام بيانات الزيارة</h3><p class="sub">تُستخدم البيانات لعرض إحصائيات مجمّعة وتحسين التطبيق وحماية الخدمة. لا نستخدمها لتحديد موقعك الدقيق ولا نبيعها للإعلانات. قد يُعالج عنوان IP ومعلومات المتصفح على خوادمنا ومزوّد تحديد الموقع التقريبي، ونحتفظ بها للمدة اللازمة لهذه الأغراض ثم نحذفها أو نقلّل إمكانية ربطها بك.</p>
+ <h3>بدون إعلانات</h3><p class="sub">لا نبيع بيانات الزيارة ولا نستخدمها للإعلانات الموجّهة.</p>
  <h3>تبي تمسح كل شي؟</h3><p class="sub">من الإعدادات ← «النسخة الاحتياطية وإدارة البيانات» تقدر تمسح كل بياناتك بضغطة. وإذا مسحت بيانات المتصفح تروح الخزانة، فخذ نسخة احتياطية من وقت لوقت.</p>
  <h3>قفل الرمز</h3><p class="sub">القفل يخفي التطبيق عن اللي يمسك جوالك، لكنه ما يشفّر البيانات.</p>`,
  terms:`<h2 style="margin-top:0">كم شي نتفق عليه 🤝</h2>
@@ -2762,6 +2802,7 @@ const LEGAL={
  <h3>التطبيق مجاني</h3><p class="sub">نقدمه لك كما هو، ونحاول يكون أفضل ما نقدر، بس ما نقدر نضمن إنه يشتغل بدون أي مشكلة أو إنه ما يتوقف يوم.</p>
  <h3>الذكاء الاصطناعي يغلط أحياناً</h3><p class="sub">الاقتراحات تساعدك، وما هي حقيقة مطلقة. شوف اللي يناسبك وخذ القرار أنت.</p>
  <h3>الاستخدام مجاني</h3><p class="sub">ما تحتاج مفتاح ولا حساب عند Google، وكل شي جاهز. قد يكون فيه حد يومي للاستخدام عشان الخدمة تكفي الجميع.</p>
+ <h3>بيانات الزيارة والخصوصية</h3><p class="sub">باستخدام التطبيق، تُجمع بيانات تقنية ضرورية لتشغيل الخدمة وتحليل استخدامها، وقد تشمل عنوان IP ومعلومات الجهاز والمتصفح واللغة والمنطقة الزمنية ومصدر الزيارة والصفحات والميزات المستخدمة. الدولة والمدينة المستنتجتان من IP تقديريتان وليستا موقعاً دقيقاً، وقد تتغيران أو تصبحان غير دقيقتين بسبب VPN أو شبكة الاتصال. لا نطلب موقع GPS لهذا الغرض. راجع سياسة الخصوصية لمعرفة التفاصيل.</p>
  <h3>صورك مسؤوليتك</h3><p class="sub">ارفع صور لبسك وأغراضك أنت. لا ترفع صور أشخاص ما وافقوا، ولا شي ما تملكه أو ما يصح نشره.</p>
  <h3>النسخة الاحتياطية</h3><p class="sub">بياناتك في جوالك بس، فلو ضاع الجهاز أو انمسح المتصفح ما نقدر نرجّعها لك. خذ نسخة بين فترة وفترة.</p>
  <h3>تحديث الكلام هذا</h3><p class="sub">ممكن نعدّل هذي الصفحات مع تطوّر التطبيق، وبنبقيها بسيطة وواضحة.</p>`
@@ -3006,12 +3047,13 @@ async function adminPanel(keepTab){
       $('#resetAll',P).onclick=async()=>{if(!confirm('تصفّر استهلاك كل المستخدمين؟'))return;try{await admRpc('admin_reset_all');msg('تم التصفير')}catch{msg('ما تمت العملية')}};
     }else if(A.tab==='vis'){
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
-      let d;try{d=await admRpc('admin_visitors')}catch{body.innerHTML='';msg('ما قدرت أجيب الزوار، تأكد إنك شغّلت visitors.sql');return}
+      let d;try{d=await admRpc('admin_visitor_analytics')}catch{body.innerHTML='<div class="card"><b>تحليلات الزوار الجديدة غير مهيأة بعد.</b><p class="sub">شغّل ملف SQL المرفق وانشر Edge Function باسم visitor-track، ثم حدّث اللوحة.</p></div>';return}
       if(A.tab!=='vis')return;
-      const top=(t,l)=>`<h3>${t}</h3><div class="card">${admBars(l,r=>r.name,r=>r.n,r=>nf(r.n),110)}</div>`;
-      body.innerHTML=top('من وين جوا',d.sources)+top('المتصفحات',d.browsers)+top('المنطقة الزمنية',d.zones)+top('مقاس الشاشة',d.screens)+`<h3>آخر ١٠٠ زيارة</h3><button class="btn sm" id="visCsv">نسخ القائمة</button>${d.rows.map(r=>`<div class="card" style="margin:8px 0;padding:12px;font-size:12.5px;line-height:1.9"><b>${esc(r.email||'زائر '+String(r.visitor_id).slice(0,6))}</b><div class="sub" style="margin:0">${admTime(r.created_at)} · ${admDev(r)}<br>${esc([r.browser,r.screen,r.tz,r.source||'دخول مباشر'].filter(Boolean).join(' · '))}<br>عدد زياراته: ${nf(r.visits)}</div></div>`).join('')}`;
-      const cols=['created_at','email','visitor_id','platform','browser','screen','tz','lang','source','visits'];
-      $('#visCsv',P).onclick=async()=>msg(await copy([cols.join(',')].concat(d.rows.map(r=>cols.map(k=>'"'+String(r[k]??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"').join(','))).join('\n'))?'تم النسخ':'ما قدرت أنسخ');
+      const top=(t,l)=>`<h3>${t}</h3><div class="card">${admBars(l||[],r=>r.name,r=>r.n,r=>nf(r.n),110)}</div>`;
+      const rows=Array.isArray(d.rows)?d.rows:[];
+      body.innerHTML=`<h3>ملخص الزوار</h3><div class="statgrid">${admSt(d.total_visits,'إجمالي الزيارات')}${admSt(d.unique_visitors,'زوار مختلفون')}${admSt(d.new_visitors,'زوار جدد')}${admSt(d.returning_visitors,'زوار عائدون')}</div>`+top('الدول الأكثر زيارة',d.countries)+top('المدن الأكثر زيارة (تقريبية)',d.cities)+top('الأجهزة الأكثر استخداماً',d.devices)+top('الشركات المصنّعة',d.manufacturers)+top('أنظمة التشغيل',d.operating_systems)+top('المتصفحات',d.browsers)+top('مصادر الدخول',d.sources)+`<h3>تفاصيل آخر ١٠٠ زيارة</h3><p class="sub">الموقع الجغرافي تقديري من IP وقد يتأثر باستخدام VPN أو مزود الإنترنت.</p><button class="btn sm" id="visCsv">نسخ القائمة</button>${rows.map(r=>`<div class="card" style="margin:8px 0;padding:12px;font-size:12.5px;line-height:1.9"><b>${r.is_returning?'زائر عائد':'زائر جديد'} · ${esc(String(r.visitor_id||'').slice(0,8))}</b><div class="sub" style="margin:0">${admTime(r.created_at)} · آخر زيارة: ${admTime(r.last_visit)}<br>IP: <bdi dir="ltr">${esc(r.ip_address||'غير متاح')}</bdi><br>الموقع التقريبي: ${esc([r.city,r.country].filter(Boolean).join('، ')||'غير متاح')}<br>الجهاز: ${esc([r.device_type,r.manufacturer,r.operating_system].filter(Boolean).join(' · ')||'—')}<br>المتصفح: ${esc([r.browser,r.browser_version].filter(Boolean).join(' ')||'—')}<br>اللغة والمنطقة الزمنية: ${esc([r.language,r.timezone].filter(Boolean).join(' · ')||'—')}<br>المصدر: ${esc(r.source||'مباشر')} · الزيارات: ${nf(r.visits)}<br>الصفحات/الميزات: ${esc((r.pages||[]).join('، ')||'—')}</div></div>`).join('')}`;
+      const cols=['created_at','visitor_id','ip_address','country','city','device_type','manufacturer','operating_system','browser','browser_version','timezone','language','source','visits','last_visit','pages'];
+      $('#visCsv',P).onclick=async()=>msg(await copy([cols.join(',')].concat(rows.map(r=>cols.map(k=>`"${String(Array.isArray(r[k])?r[k].join('|'):r[k]??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")}"`).join(','))).join('\n'))?'تم النسخ':'ما قدرت أنسخ');
     }else if(A.tab==='cr'){
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
       let d;try{d=await admRpc('admin_usage')}catch{body.innerHTML='';msg('ما قدرت أجيب الرصيد، تأكد إنك شغّلت admin.sql');return}
@@ -3040,16 +3082,14 @@ async function adminPanel(keepTab){
       <h3>تكاليف Gemini</h3><div class="statgrid">${admSt(d.usage?.requests||0,'الطلبات')}${admSt(d.usage?.tokens||0,'التوكن')}${admSt(Number(d.usage?.cost_usd||0).toFixed(4),'التكلفة بالدولار')}</div>
       <div class="card">${rows(d.usage?.by_user,r=>`<div class="toolsrow"><bdi dir="ltr">${safe(r.email)}</bdi><span>${nf(r.tokens)} توكن · $${Number(r.cost_usd||0).toFixed(4)}</span></div>`,'لا توجد بيانات استخدام مسجلة')}<p class="sub">تسجيل التكلفة يتطلب تمرير طلبات Gemini عبر وسيط خادمي؛ الطلبات المباشرة من المتصفح لا توفر قياساً موثوقاً لكل مستخدم.</p></div>
       <h3>حالة الخدمات</h3><div class="card">${rows(d.services,r=>`<div class="toolsrow"><span style="flex:1"><b>${safe(r.name)}</b><small class="sub" style="display:block">${safe(r.detail||r.last_checked||'')}</small></span><b>${safe(r.status||'غير معروف')}</b></div>`,'لا توجد نتائج فحص بعد')}</div>
-      <h3>إعدادات التطبيق عن بُعد</h3><div class="card"><label class="lbl">المفتاح</label><input id="opsCfgKey" placeholder="مثال: announcement"><label class="lbl">القيمة (JSON أو نص)</label><textarea id="opsCfgValue" rows="3"></textarea><button class="btn primary" id="opsCfgSave">حفظ الإعداد</button><p class="sub">تُحفظ على الخادم؛ يلزم أن يقرأ التطبيق الإعدادات البعيدة لتطبيقها دون تحديث HTML.</p></div>
-      <h3>الإصدارات والتحديث التدريجي</h3><div class="card"><label class="lbl">رقم الإصدار</label><input id="opsVersion" placeholder="1.2.0"><label class="lbl">رابط ملف HTML / التحديث</label><input id="opsUrl" dir="ltr" placeholder="https://..."><label class="lbl">نسبة التفعيل %</label><input id="opsRollout" type="number" min="0" max="100" value="10"><button class="btn primary" id="opsRelease">نشر إصدار تدريجي</button>
-      ${rows(d.releases,r=>`<div class="toolsrow"><span>${safe(r.version)} · ${safe(r.rollout_percent)}%</span><small>${safe(r.status)}</small></div>`,'لا توجد إصدارات')}</div>
+      <h3>إدارة الإصدارات والتحديثات</h3><div class="card"><label class="lbl">رقم الإصدار</label><input id="opsVersion" placeholder="مثال: 2.3.0" inputmode="decimal"><label class="lbl">رابط ملف HTML / التحديث</label><input id="opsUrl" dir="ltr" placeholder="https://..."><label class="lbl">ما الجديد في هذا الإصدار؟</label><textarea id="opsWhatsNew" rows="4" placeholder="اكتب الميزات والتحسينات والإصلاحات الجديدة..."></textarea><label class="lbl">مكان ظهور التحديث</label><select id="opsPlacement"><option value="home">الرئيسية</option><option value="settings">الإعدادات</option><option value="both">الرئيسية والإعدادات</option><option value="popup">نافذة منبثقة عند فتح التطبيق</option></select><button class="btn primary" id="opsRelease">نشر الإصدار</button><div class="divider"></div><b>الإصدارات المنشورة</b>
+      ${rows(d.releases,r=>`<div class="card" style="margin:8px 0;padding:11px"><div class="toolsrow"><b>الإصدار ${safe(r.version)}</b><small>${safe(r.status)}</small></div><p style="white-space:pre-wrap;margin:7px 0;font-size:13px">${safe(r.whats_new||'لا توجد تفاصيل مضافة')}</p><small class="sub">مكان الظهور: ${{home:'الرئيسية',settings:'الإعدادات',both:'الرئيسية والإعدادات',popup:'نافذة منبثقة'}[r.placement]||'غير محدد'} · ${admTime(r.created_at)}</small></div>`,'لا توجد إصدارات')}</div>
       <h3>النسخ الاحتياطية</h3><div class="card">${rows(d.backups,r=>`<div class="toolsrow"><span>${safe(r.status)} · ${safe(r.created_at)}</span><small>${safe(r.detail||'')}</small></div>`,'لا توجد عمليات مسجلة')}<button class="btn" id="opsBackup">تسجيل فحص النسخ الاحتياطية</button><p class="sub">إنشاء النسخة وجدولتها والتنبيه عند الفشل يجب تشغيلها عبر Edge Function / مزود النسخ.</p></div>
       <h3>مركز الطوارئ</h3><div class="card">${rows(d.services,r=>`<div class="toolsrow"><span style="flex:1">${safe(r.name)}</span><button class="btn sm ${r.enabled===false?'primary':'danger'}" data-service="${safe(r.key)}" data-enabled="${r.enabled===false?'false':'true'}">${r.enabled===false?'تفعيل':'تعطيل'}</button></div>`,'لا توجد خدمات')}</div>`;
       const act=async(action,payload)=>{try{await admRpc('admin_control_action',{p_action:action,p_payload:payload||{}});msg('تم الحفظ');await show()}catch(e){msg(e.status===403?'صلاحيتك لا تسمح بهذه العملية':'تعذر التنفيذ؛ تحقق من SQL والصلاحيات')}};
       $('#opsRoleSave',P).onclick=()=>{const email=$('#opsEmail',P).value.trim(),role=$('#opsRole',P).value;if(!email)return msg('أدخل الإيميل');if(!confirm('تأكيد تعديل صلاحية هذا الحساب؟'))return;act('set_role',{email,role,permissions:{manage_settings:$('#opSet',P).checked,manage_services:$('#opSvc',P).checked,manage_releases:$('#opRel',P).checked,manage_backups:$('#opBak',P).checked,manage_roles:$('#opRoles',P).checked}})};
       body.querySelectorAll('[data-role-email]').forEach(b=>b.onclick=()=>{$('#opsEmail',P).value=b.dataset.roleEmail;$('#opsRole',P).value=b.dataset.role});
-      $('#opsCfgSave',P).onclick=()=>{const key=$('#opsCfgKey',P).value.trim(),value=$('#opsCfgValue',P).value;if(!key)return msg('أدخل مفتاح الإعداد');act('set_setting',{key,value})};
-      $('#opsRelease',P).onclick=()=>{const version=$('#opsVersion',P).value.trim(),url=$('#opsUrl',P).value.trim(),rollout=Number($('#opsRollout',P).value);if(!version||!url||!/^https:\/\/\//i.test(url)||rollout<0||rollout>100)return msg('تحقق من الإصدار والرابط والنسبة');act('create_release',{version,url,rollout_percent:rollout})};
+      $('#opsRelease',P).onclick=()=>{const version=$('#opsVersion',P).value.trim(),url=$('#opsUrl',P).value.trim(),whats_new=$('#opsWhatsNew',P).value.trim(),placement=$('#opsPlacement',P).value;if(!version||!url||!/^https:\/\//i.test(url)||!whats_new)return msg('أدخل رقم الإصدار والرابط وتفاصيل الجديد');act('create_release',{version,url,whats_new,placement})};
       $('#opsBackup',P).onclick=()=>act('backup_check_requested',{});
       body.querySelectorAll('[data-service]').forEach(b=>b.onclick=()=>{const enabled=b.dataset.enabled==='true';if(enabled&&!confirm('تعطيل الخدمة فوراً؟'))return;act('set_service',{key:b.dataset.service,enabled:!enabled})});
     }else{
@@ -3487,7 +3527,7 @@ let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hid
   S.tab='home';render({animateTab:true});backfillThumbs();if(!cfg.agreed)welcome();else if(PROXY&&!session&&!cfg.loginSkipped)loginScreen();storageCheck();
   if(authError)toast(authError,1);
   if(justSignedIn){toast('تم تسجيل الدخول ✓');track('login')}
-  trackVisit();loadConfig();
+  trackVisit();loadConfig();loadLatestRelease();
   {let want=false;try{want=localStorage.getItem('admIntent')==='1';localStorage.removeItem('admIntent')}catch{}if(want&&session)adminOpen()}
   checkReminder();setInterval(checkReminder,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminder()});
   refreshAppIcon();
