@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="google-site-verification" content="qG9F4ei1Z7RFxc86-2ECzvs6DUf7h1S9_6qjy-5mCBg" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://shzersgqukwbqrxnagrr.supabase.co https://generativelanguage.googleapis.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://www.cloudflarestatus.com; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://shzersgqukwbqrxnagrr.supabase.co https://generativelanguage.googleapis.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://www.cloudflarestatus.com https://api.bigdatacloud.net; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -978,7 +978,44 @@ function devPlatform(){
   const ua=navigator.userAgent||'';
   return /iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'iOS':/Android/.test(ua)?'Android':'Desktop';
 }
-function track(ev){
+async function deviceInfo(){
+  const ua=navigator.userAgent||'';let model='',os='';
+  try{const d=navigator.userAgentData;if(d){const h=await d.getHighEntropyValues(['model','platformVersion']);model=h.model||'';os=(d.platform+' '+(h.platformVersion||'').split('.')[0]).trim();
+    if(d.platform==='Windows')os=parseInt(h.platformVersion)>=13?'Windows 11':'Windows'}}catch{}
+  let m;
+  if(/iPhone|iPad|iPod/.test(ua)){model=model||ua.match(/iPhone|iPad|iPod/)[0];m=ua.match(/OS (\d+)[_.](\d+)/);os=os||'iOS'+(m?' '+m[1]+'.'+m[2]:'')}
+  else if(devPlatform()==='iOS'){model=model||'iPad';os=os||'iPadOS'}
+  else if((m=ua.match(/Android ([\d.]+)(?:;\s*([^;)]+))?/))){os=os||'Android '+m[1];const x=(m[2]||'').split(' Build')[0].trim();if(!model&&x.length>1&&x!=='wv')model=x}
+  else os=os||(/Windows/.test(ua)?'Windows':/Mac OS/.test(ua)?'macOS':/Linux/.test(ua)?'Linux':'');
+  return [model,os].filter(Boolean).join(' · ').slice(0,80)||devPlatform();
+}
+const num=x=>x!=null&&x!==''&&isFinite(x)?Number(x):null;
+async function ipGeo(){
+  try{const r=await fetch(PROXY_URL+'?geo=1',{cache:'no-store'});const g=await r.json();
+    if(r.ok&&(g.city||g.country))return{country:g.country||null,city:g.city||null,lat:num(g.lat),lng:num(g.lng),isp:g.isp||null,location_source:'ip'}}catch{}
+  return cfg.city?{country:cfg.country||null,city:cfg.city,location_source:'settings'}:{};
+}
+function gpsGeo(){
+  return new Promise(done=>{
+    if(!navigator.geolocation)return done(null);
+    navigator.geolocation.getCurrentPosition(async p=>{
+      const g={lat:p.coords.latitude,lng:p.coords.longitude,location_source:'gps'};
+      try{const j=await(await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${g.lat}&longitude=${g.lng}&localityLanguage=ar`)).json();
+        g.country=j.countryCode||null;g.city=[j.locality,j.city].filter((v,i,a)=>v&&a.indexOf(v)===i).join('، ')||null}catch{}
+      done(g);
+    },()=>done(null),{enableHighAccuracy:true,timeout:10000,maximumAge:600000});
+  });
+}
+const locConsent=()=>{try{return localStorage.getItem('locConsent')}catch{return'no'}};
+function askLocation(){
+  if(locConsent()||!/^https:$/.test(location.protocol)||swOff('tracking')||document.getElementById('locAsk'))return;
+  const b=document.createElement('div');b.id='locAsk';
+  b.style.cssText='position:fixed;inset-inline:12px;bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:9999;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;max-width:520px;margin:auto';
+  b.innerHTML='<p class="sub" style="margin:0 0 10px">📍 تسمح نسجّل موقعك الدقيق ويشوفه مطوّر التطبيق؟ لو رفضت نسجّل موقعك التقريبي (المدينة) من اتصالك.</p><button class="btn sm" data-y="yes">أسمح</button> <button class="btn sm" data-y="no">لا، تقريبي بس</button>';
+  b.onclick=e=>{const y=e.target.dataset.y;if(!y)return;try{localStorage.setItem('locConsent',y)}catch{}b.remove();if(y==='yes')track('location')};
+  document.body.appendChild(b);
+}
+async function track(ev){
   if(!/^https?:$/.test(location.protocol)||location.hostname==='localhost'||swOff('tracking'))return;
   try{
     const h={apikey:SUPA_KEY,'Content-Type':'application/json',Prefer:'return=minimal'};
@@ -988,9 +1025,15 @@ function track(ev){
     row.screen=screen.width+'x'+screen.height;
     try{row.tz=Intl.DateTimeFormat().resolvedOptions().timeZone.slice(0,60)}catch{}
     try{const f=document.referrer&&new URL(document.referrer).hostname;if(f&&f!==location.hostname)row.source=f.slice(0,80)}catch{}
-    // تسجيل الدخول فقط يُربط بالحساب؛ الزيارات العادية تبقى مجهولة
-    if(ev==='login'&&session){const id=userInfo().id;if(id){h.Authorization='Bearer '+session.access_token;row.user_id=id}}
-    fetch(SUPA+'/rest/v1/app_events',{method:'POST',keepalive:true,headers:h,body:JSON.stringify(row)}).catch(()=>{});
+    const base={...row};
+    row.visitor_name=String(cfg.name||'').slice(0,60)||null;
+    row.device_name=await deviceInfo();
+    Object.assign(row,(locConsent()==='yes'&&await gpsGeo())||await ipGeo());
+    if(session){const u=userInfo();if(u.id){h.Authorization='Bearer '+session.access_token;row.user_id=u.id;row.user_name=u.name.slice(0,80)||null;row.user_email=u.email.slice(0,120)||null}}
+    const send=(hd,body)=>fetch(SUPA+'/rest/v1/app_events',{method:'POST',keepalive:true,headers:hd,body:JSON.stringify(body)});
+    const r=await send(h,row);
+    // احتياط: لو الجدول ما تحدّث أو الجلسة منتهية، نسجّل الزيارة الأساسية
+    if(!r.ok&&ev!=='location')await send({apikey:SUPA_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},base);
   }catch{}
 }
 // ====== إعدادات وإيقاف خدمات عن بُعد + إصدارات (من لوحة المطوّر) ======
@@ -1071,6 +1114,7 @@ function trackVisit(){
   try{const last=Number(localStorage.getItem('lastVisit')||0);if(Date.now()-last<30*60*1000)return;localStorage.setItem('lastVisit',Date.now())}catch{}
   track('visit');
 }
+setTimeout(askLocation,6000);
 
 // ====== Gemini (مباشرة من المتصفح) ======
 const API='https://generativelanguage.googleapis.com/v1beta/models';
@@ -2796,16 +2840,16 @@ async function visualShoppingAssist(){
 
 const APP_VER='2.2';
 if(top!==self){document.documentElement.style.display='none';try{top.location.href=location.href}catch{}}
-const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك، ولو ضغطت «احفظ بالسحابة» تنحفظ نسخة خاصة بحسابك.</li><li>لو صار خطأ في التطبيق أو أرسلت ملاحظة، توصل للمطوّر مع نوع جهازك (وحسابك لو مسجّل).</li><li>نسجّل عن كل زيارة: نوع الجهاز والمتصفح ومقاس الشاشة واللغة والمنطقة الزمنية والموقع اللي جيت منه، عشان نحسّن التطبيق.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ اسمك وبريدك ومعرّف حسابك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك، ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك، ويقدر مطوّر التطبيق يشوف كل هذا لإدارة الخدمة. خزانتك وصورك ما ترتبط بالحساب.</li><li>نسجّل عدد الزيارات وتسجيلات الدخول بشكل مجهول (رقم عشوائي على جهازك، بدون اسم أو بريد أو محتوى خزانتك) عشان نعرف كم واحد يستخدم التطبيق.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
+const PRIV='<ul style="margin:0;padding-inline-start:18px;line-height:1.9"><li>خزانتك وصورك تنحفظ على جهازك، ولو ضغطت «احفظ بالسحابة» تنحفظ نسخة خاصة بحسابك.</li><li>لو صار خطأ في التطبيق أو أرسلت ملاحظة، توصل للمطوّر مع نوع جهازك (وحسابك لو مسجّل).</li><li>نسجّل عن كل زيارة: اسمك (اللي كتبته في التطبيق، واسمك وبريدك لو مسجّل دخول)، واسم جهازك ونظامه، والمتصفح ومقاس الشاشة واللغة والمنطقة الزمنية ومصدر الزيارة، وموقعك: الدقيق (GPS) لو وافقت، وإذا ما وافقت فالتقريبي (الدولة والمدينة والإحداثيات ومزود الإنترنت) من اتصالك أو المدينة اللي كتبتها. يشوفها مطوّر التطبيق، وتنربط بحسابك إذا سجّلت دخولك من نفس الجهاز.</li><li>لما تستخدم الذكاء الاصطناعي، الصور والنصوص تنرسل عبر خدمة التطبيق إلى Google Gemini للمعالجة، ولا نحفظها عندنا. وتنطبق عليها شروط Google.</li><li>تسجيل الدخول بحساب Google يُستخدم لتشغيل رصيد الذكاء الاصطناعي؛ يُحفظ اسمك وبريدك ومعرّف حسابك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك، ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك، ويقدر مطوّر التطبيق يشوف كل هذا لإدارة الخدمة. خزانتك وصورك ما ترتبط بالحساب.</li><li>لو مسحت بيانات المتصفح تروح خزانتك، فخذ نسخة احتياطية من وقت لوقت.</li><li>قفل الرمز للخصوصية العادية بس وما يشفّر البيانات.</li></ul>';
 // ====== الخصوصية والشروط ======
 const LEGAL={
  privacy:`<h2 style="margin-top:0">خصوصيتك عندنا غالية 🤍</h2>
  <p class="sub">بدون تعقيد، هذا وش يصير ببياناتك بالضبط:</p>
  <h3>وين تنحفظ بياناتك؟</h3><p class="sub">خزانتك وصورك وإطلالاتك وتفضيلاتك كلها تنحفظ على جوالك بس، داخل المتصفح. ما نحفظ منها شي عندنا، وما نشوفها.</p>
- <h3>وش يطلع من جوالك؟</h3><p class="sub">• لما تطلب تحليل أو تنسيق، الصور والنصوص تمر عبر خدمة التطبيق وتروح لـ Google Gemini للمعالجة، وتنطبق عليها شروط Google.<br>• لو كتبت مدينتك للطقس، اسم المدينة يروح لخدمة Open-Meteo المجانية عشان تجيب الجو.<br>• رقم عشوائي مجهول مع نوع جهازك (آيفون/أندرويد/كمبيوتر) ولغته يُسجَّل عند فتح التطبيق وعند تسجيل الدخول، عشان نحسب عدد الزيارات.<br>• غير كذا ما يطلع شي.</p>
+ <h3>وش يطلع من جوالك؟</h3><p class="sub">• لما تطلب تحليل أو تنسيق، الصور والنصوص تمر عبر خدمة التطبيق وتروح لـ Google Gemini للمعالجة، وتنطبق عليها شروط Google.<br>• لو كتبت مدينتك للطقس، اسم المدينة يروح لخدمة Open-Meteo المجانية عشان تجيب الجو.<br>• عند فتح التطبيق وتسجيل الدخول نسجّل رقم عشوائي لجهازك مع اسمك (اللي كتبته في التطبيق، واسمك وبريدك لو مسجّل دخول)، واسم جهازك ونظامه، والمتصفح ومقاس الشاشة واللغة والمنطقة الزمنية ومصدر الزيارة، وموقعك: الدقيق (GPS) لو وافقت، وإذا ما وافقت فالتقريبي (الدولة والمدينة والإحداثيات ومزود الإنترنت) من اتصالك أو المدينة اللي كتبتها. يشوفها مطوّر التطبيق لإدارة الخدمة.<br>• لو سمحت بالموقع الدقيق، إحداثياتك تروح لخدمة BigDataCloud عشان تطلع اسم الحي والمدينة.<br>• تقدر توقف الموقع الدقيق من إعدادات الموقع في المتصفح.<br>• غير كذا ما يطلع شي.</p>
  
- <h3>حسابك</h3><p class="sub">لو سجّلت دخولك بحساب Google نحفظ اسمك وبريدك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك عشان نشغّل حسابك ورصيدك. ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك. يقدر مطوّر التطبيق يشوف هذي المعلومات لإدارة الخدمة، وخزانتك وصورك ما ترتبط بالحساب أبداً.</p>
-  <h3>بدون إعلانات</h3><p class="sub">ما فيه إعلانات ولا كوكيز للتتبع ولا أدوات تحليل من أطراف خارجية. الشي الوحيد اللي نعدّه هو عدد الزيارات وتسجيلات الدخول، بشكل مجهول تماماً.</p>
+ <h3>حسابك</h3><p class="sub">لو سجّلت دخولك بحساب Google نحفظ اسمك وبريدك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك عشان نشغّل حسابك ورصيدك. ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك. يقدر مطوّر التطبيق يشوف هذي المعلومات لإدارة الخدمة، وخزانتك وصورك ما ترتبط بالحساب إلا لو حفظتها بالسحابة.</p>
+  <h3>بدون إعلانات</h3><p class="sub">ما فيه إعلانات ولا كوكيز للتتبع ولا أدوات تحليل من أطراف خارجية. بيانات الزيارات اللي نسجّلها موضحة فوق، وما هي مجهولة.</p>
  <h3>تبي تمسح كل شي؟</h3><p class="sub">من الإعدادات ← «النسخة الاحتياطية وإدارة البيانات» تقدر تمسح كل بياناتك بضغطة. وإذا مسحت بيانات المتصفح تروح الخزانة، فخذ نسخة احتياطية من وقت لوقت.</p>
  <h3>قفل الرمز</h3><p class="sub">القفل يخفي التطبيق عن اللي يمسك جوالك، لكنه ما يشفّر البيانات.</p>`,
  terms:`<h2 style="margin-top:0">كم شي نتفق عليه 🤝</h2>
@@ -2950,6 +2994,13 @@ function admUserRows(list){
     return `<div class="card" data-uid="${esc(u.id)}" style="margin:10px 0;padding:12px;cursor:pointer"><div style="display:flex;align-items:center;gap:12px"><div class="acc-av" style="width:40px;height:40px;font-size:17px">${ini}</div><div style="min-width:0;flex:1"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u.name||'بدون اسم')}${u.banned?' 🚫':''}</b><div class="sub" style="margin:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><bdi dir="ltr">${esc(u.email||'')}</bdi></div></div><span style="color:var(--mut)">‹</span></div><div class="sub" style="margin:8px 0 0;font-size:12.5px">سجّل: ${admDay(u.created_at)} · آخر دخول: ${admAgo(u.last_sign_in_at)}</div></div>`;
   }).join(''):'<p class="sub">ما فيه نتائج.</p>';
 }
+function admWho(r){
+  const name=r.name||r.email||r.visitor_name||'زائر بدون اسم · '+(r.device_name||ADM_PL[r.platform]||'جهاز غير معروف');
+  const la=Number(r.lat),ln=Number(r.lng),has=r.lat!=null&&r.lng!=null&&isFinite(la)&&isFinite(ln);
+  const src={gps:'دقيق',ip:'تقريبي من الشبكة',settings:'من الإعدادات'}[r.location_source]||'';
+  const rows=[['الإيميل',r.email],['الحالة',r.signed_in?'مسجّل':'زائر'],['الموقع',[r.city,r.country,src&&'('+src+')'].filter(Boolean).join('، ')],['الإحداثيات',has?la.toFixed(5)+', '+ln.toFixed(5):''],['المزود',r.isp],['الجهاز والنظام',r.device_name],['المتصفح',r.browser],['الشاشة',r.screen],['اللغة',r.lang],['المنطقة الزمنية',r.tz],['المصدر',r.source||'دخول مباشر'],['عدد الزيارات',nf(r.visits)]];
+  return `<b>${esc(name)}</b><div class="sub" style="margin:0">${rows.filter(x=>x[1]).map(x=>x[0]+': '+esc(x[1])).join('<br>')}${has?`<br><a href="https://maps.google.com/?q=${la},${ln}" target="_blank" rel="noopener noreferrer" style="color:var(--gold2)">افتح في خرائط قوقل</a>`:''}</div>`;
+}
 function admUserDetail(d,mine){
   d=d||{};const rec=Array.isArray(d.recent)?d.recent:[],pl=(Array.isArray(d.platforms)?d.platforms:[]).map(p=>ADM_PL[p]||p).join('، ')||'—';
   const ini=esc(([...(d.name||d.email||'?')][0]||'?').toUpperCase());
@@ -3018,7 +3069,7 @@ async function adminPanel(keepTab){
     let d;try{d=await admRpc('admin_user_detail',{p_user:uid})}catch{body.innerHTML='';A.tab='us';await show();msg('ما قدرت أفتح بيانات الحساب');return}
     if(!d){A.tab='us';await show();msg('الحساب غير موجود');return}
     body.innerHTML=admUserDetail(d,String(d.email||'').toLowerCase()===me);
-    admRpc('admin_user_extra',{p_user:uid}).then(x=>{if(body.querySelector('#admBack'))body.insertAdjacentHTML('beforeend',`<h3>الاستخدام</h3><div class="card" style="font-size:13.5px;line-height:2"><div>توكن هذا الشهر: <b>${nf(x.month_tokens)}</b></div><div>توكن من البداية: <b>${nf(x.all_tokens)}</b></div><div>عدد الزيارات المرتبطة بأجهزته: <b>${nf(x.visits)}</b></div><div>نسخة السحابة: <b>${x.backup_bytes?(x.backup_bytes/1048576).toFixed(1)+' ميقا · '+admTime(x.backup_at):'ما حفظ'}</b></div><div>المتصفح والشاشة: <b>${esc([x.browser,x.screen,x.tz].filter(Boolean).join(' · ')||'—')}</b></div></div>`)}).catch(()=>{});
+    admRpc('admin_user_extra',{p_user:uid}).then(x=>{if(body.querySelector('#admBack'))body.insertAdjacentHTML('beforeend',`<h3>الجهاز والموقع</h3><div class="card" style="font-size:13px;line-height:1.9">${admWho({...x,signed_in:true})}</div><h3>الاستخدام</h3><div class="card" style="font-size:13.5px;line-height:2"><div>توكن هذا الشهر: <b>${nf(x.month_tokens)}</b></div><div>توكن من البداية: <b>${nf(x.all_tokens)}</b></div><div>عدد الزيارات المرتبطة بأجهزته: <b>${nf(x.visits)}</b></div><div>نسخة السحابة: <b>${x.backup_bytes?(x.backup_bytes/1048576).toFixed(1)+' ميقا · '+admTime(x.backup_at):'ما حفظ'}</b></div><div>المتصفح والشاشة: <b>${esc([x.browser,x.screen,x.tz].filter(Boolean).join(' · ')||'—')}</b></div></div>`)}).catch(()=>{});
     $('#admBack',P).onclick=()=>{A.tab='us';show()};
     body.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{
       const k=b.dataset.act;
@@ -3066,8 +3117,8 @@ async function adminPanel(keepTab){
       let d;try{d=await admRpc('admin_visitors')}catch{body.innerHTML='';msg('ما قدرت أجيب الزوار، تأكد إنك شغّلت visitors.sql');return}
       if(A.tab!=='vis')return;
       const top=(t,l)=>`<h3>${t}</h3><div class="card">${admBars(l,r=>r.name,r=>r.n,r=>nf(r.n),110)}</div>`;
-      body.innerHTML=top('من وين جوا',d.sources)+top('المتصفحات',d.browsers)+top('المنطقة الزمنية',d.zones)+top('مقاس الشاشة',d.screens)+`<h3>آخر ١٠٠ زيارة</h3><button class="btn sm" id="visCsv">نسخ القائمة</button>${d.rows.map(r=>`<div class="card" style="margin:8px 0;padding:12px;font-size:12.5px;line-height:1.9"><b>${esc(r.email||'زائر '+String(r.visitor_id).slice(0,6))}</b><div class="sub" style="margin:0">${admTime(r.created_at)} · ${admDev(r)}<br>${esc([r.browser,r.screen,r.tz,r.source||'دخول مباشر'].filter(Boolean).join(' · '))}<br>عدد زياراته: ${nf(r.visits)}</div></div>`).join('')}`;
-      const cols=['created_at','email','visitor_id','platform','browser','screen','tz','lang','source','visits'];
+      body.innerHTML=top('من وين جوا',d.sources)+top('المتصفحات',d.browsers)+top('المنطقة الزمنية',d.zones)+top('مقاس الشاشة',d.screens)+`<h3>آخر ١٠٠ زيارة</h3><button class="btn sm" id="visCsv">نسخ القائمة</button>${d.rows.map(r=>`<div class="card" style="margin:8px 0;padding:12px;font-size:12.5px;line-height:1.9">${admWho(r)}<div class="sub" style="margin:0">${admTime(r.created_at)}</div></div>`).join('')}`;
+      const cols=['created_at','name','email','visitor_name','signed_in','device_name','country','city','lat','lng','location_source','isp','visitor_id','platform','browser','screen','tz','lang','source','visits'];
       $('#visCsv',P).onclick=async()=>msg(await copy([cols.join(',')].concat(d.rows.map(r=>cols.map(k=>'"'+String(r[k]??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"').join(','))).join('\n'))?'تم النسخ':'ما قدرت أنسخ');
     }else if(A.tab==='cr'){
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
