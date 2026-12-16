@@ -976,24 +976,37 @@ function showBanned(){
     <svg viewBox="0 0 96 96" width="92" height="92" aria-hidden="true" style="align-self:center;color:var(--gold)"><circle cx="48" cy="48" r="40" fill="none" stroke="currentColor" stroke-width="7"/><path d="M20 20L76 76" stroke="currentColor" stroke-width="7"/></svg>
     <div><h1 style="margin:0 0 8px;font-size:26px;line-height:1.5">ما تقدر تدخل لأنك محظور</h1>
     <p class="sub" style="margin:0;font-size:15px">تظن إن هذا خطأ؟ اكتب لنا وبنراجع طلبك.</p></div>
-    <div class="card" style="display:flex;flex-direction:column;gap:12px;padding:16px;margin:0">
+    <p id="banWhy" style="margin:0;font-size:14.5px;white-space:pre-wrap;word-break:break-word" hidden></p>
+    <div id="banForm" class="card" style="display:flex;flex-direction:column;gap:12px;padding:16px;margin:0">
       <textarea id="banText" rows="4" maxlength="400" aria-label="رسالتك" placeholder="اكتب رسالتك هنا" style="${field};resize:none"></textarea>
-      ${u.email?'':`<input id="banMail" type="email" dir="ltr" aria-label="إيميلك" placeholder="إيميلك" style="${field}">`}
       <button class="btn" id="banSend" style="width:100%;background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:700">اطلب فك الحظر</button>
       <p class="sub" id="banMsg" role="status" style="margin:0;font-size:13px"></p>
     </div>
+    <p class="sub" id="banState" role="status" style="margin:0" hidden></p>
     <button id="banRetry" style="background:none;border:0;color:var(--mut);font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer">انفك حظرك؟ حاول مرة ثانية</button>
   </div>`;
   document.body.appendChild(B);
+  if(!u.id){$('#banForm',B).hidden=true;const n=$('#banState',B);n.hidden=false;n.textContent='عشان تطلب فك الحظر، افتح الموقع من الجهاز اللي كنت مسجّل دخولك فيه'}
   $('#banSend',B).onclick=async e=>{
-    const t=$('#banText',B).value.trim(),m=u.email||$('#banMail',B).value.trim(),out=$('#banMsg',B);
-    if(!t||!m){out.textContent='أكمل البيانات أول';return}
+    const t=$('#banText',B).value.trim(),out=$('#banMsg',B);
+    if(!t){out.textContent='اكتب رسالتك أول';return}
     e.target.disabled=true;
-    let ok=false;try{ok=await report('msg',`[طلب فك حظر]\nالإيميل: ${m}\nالمعرّف: ${u.id||'غير معروف'}\n${t}`)}catch{}
-    out.textContent=ok?'وصلتنا رسالتك ✓':'ما انرسلت، جرّب مرة ثانية';
-    e.target.disabled=ok;
+    let ok=false;try{ok=await banRpc('submit_appeal',{p_uid:u.id,p_text:t})===true}catch{}
+    if(ok)paintBan({status:'pending'});else{out.textContent='ما انرسلت، جرّب مرة ثانية';e.target.disabled=false}
   };
   $('#banRetry',B).onclick=()=>{try{localStorage.removeItem('banned')}catch{}setSession(null);signIn()};
+}
+async function banRpc(fn,body){
+  const r=await fetch(SUPA+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw{status:r.status};
+  return r.json();
+}
+// تحديث صفحة المحظور: السبب وحالة الطلب
+function paintBan(x){
+  const B=$('#banned');if(!B)return;
+  if('reason' in x){const w=$('#banWhy',B);w.hidden=!x.reason;w.textContent=x.reason?'سبب الحظر: '+x.reason:''}
+  const st=$('#banState',B),done=x.status==='pending'||x.status==='rejected';
+  if(done){$('#banForm',B).hidden=true;st.hidden=false;st.textContent=x.status==='pending'?'وصلنا طلبك وهو قيد المراجعة':'تمت مراجعة طلبك وانرفض'}
 }
 async function checkBan(){
   if(session&&!banGet('lastUser'))try{const c=JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));localStorage.setItem('lastUser',JSON.stringify({id:c.sub,email:c.email||''}))}catch{}
@@ -1003,7 +1016,8 @@ async function checkBan(){
   try{
     const r=await fetch(SUPA+'/rest/v1/rpc/ban_status',{method:'POST',cache:'no-store',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_uid:u.id})});
     if(!r.ok)return;
-    if(await r.json()===true){try{localStorage.setItem('banned','1')}catch{}showBanned()}
+    const x=await r.json();
+    if(x&&x.banned){try{localStorage.setItem('banned','1')}catch{}showBanned();paintBan(x)}
     else{try{localStorage.removeItem('banned')}catch{}$('#banned')?.remove()}
   }catch{}
 }
@@ -3123,10 +3137,11 @@ async function adminPanel(keepTab){
       try{
         if(k==='ban'){
           const to=b.dataset.to==='1';
-          if(to&&!confirm('تحظر هذا الحساب؟ ما راح يقدر يسجّل دخول.'))return;
+          let why=null;if(to){why=prompt('سبب الحظر (اختياري، يشوفه المحظور). إلغاء = ما ينحظر');if(why===null)return}
           await admRpc('admin_set_ban',{p_user:uid,p_ban:to});
+          let noted=true;try{await admRpc('admin_ban_note',{p_uid:uid,p_reason:why})}catch{noted=false}
           const u=A.u.find(x=>x.id===uid);if(u)u.banned=to;
-          await openUser(uid);msg(to?'تم الحظر':'تم فك الحظر');
+          await openUser(uid);msg((to?'تم الحظر':'تم فك الحظر')+(noted?'':'، بس السبب ما انحفظ: شغّل ban.sql'));
         }else if(k==='del'){
           if(prompt('حذف الحساب نهائي ولا يمكن التراجع عنه. اكتب كلمة: حذف')!=='حذف')return;
           await admRpc('admin_delete_user',{p_user:uid});
@@ -3158,6 +3173,12 @@ async function adminPanel(keepTab){
       body.innerHTML=list('msg','رسائل المستخدمين')+list('err','أخطاء التطبيق')+'<h3>للكل</h3><button class="btn sm danger" id="resetAll">تصفير استهلاك الجميع هذا الشهر</button>';
       body.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{try{await admRpc('admin_del_report',{p_id:Number(b.dataset.del)});await show()}catch{msg('ما تمت العملية')}});
       $('#resetAll',P).onclick=async()=>{if(!confirm('تصفّر استهلاك كل المستخدمين؟'))return;try{await admRpc('admin_reset_all');msg('تم التصفير')}catch{msg('ما تمت العملية')}};
+    }else if(A.tab==='un'){
+      body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
+      let d;try{d=await admRpc('admin_appeals')}catch{body.innerHTML='';msg('ما قدرت أجيب الطلبات، تأكد إنك شغّلت ban.sql');return}
+      if(A.tab!=='un')return;
+      body.innerHTML=`<h3>طلبات فك الحظر (${d.length})</h3>`+(d.map(r=>`<div class="card" style="margin:8px 0;padding:12px"><b><bdi dir="ltr">${esc(r.email||'')}</bdi></b>${r.reason?`<div class="sub" style="margin:4px 0;font-size:12.5px">سبب الحظر: ${esc(r.reason)}</div>`:''}<div style="white-space:pre-wrap;word-break:break-word;margin:8px 0">${esc(r.appeal)}</div><div class="sub" style="font-size:12px;margin:0 0 8px">${admTime(r.appeal_at)}</div><div class="acts"><button class="btn sm" data-uid="${esc(r.user_id)}" data-ok="1">قبول</button><button class="btn sm danger" data-uid="${esc(r.user_id)}" data-ok="0">رفض</button></div></div>`).join('')||'<p class="sub">ما فيه طلبات.</p>');
+      body.querySelectorAll('[data-ok]').forEach(b=>b.onclick=async()=>{const ok=b.dataset.ok==='1';if(!confirm(ok?'تقبل الطلب وتفك الحظر؟':'ترفض الطلب؟'))return;try{await admRpc('admin_appeal_decide',{p_uid:b.dataset.uid,p_accept:ok});await show();msg(ok?'انفك الحظر':'انرفض الطلب')}catch{msg('ما تمت العملية')}});
     }else if(A.tab==='vis'){
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
       let d;try{d=await admRpc('admin_visitors')}catch{body.innerHTML='';msg('ما قدرت أجيب الزوار، تأكد إنك شغّلت visitors.sql');return}
@@ -3221,7 +3242,7 @@ async function adminPanel(keepTab){
   return'ok';
 }
 //#V2-START
-const ADM_TABS=[['ov','نظرة عامة','view'],['act','النشاط','view'],['us','المستخدمون','users'],['cr','الرصيد','credits'],['cost','التكاليف','cost'],['mon','الحالة','monitor'],['vis','الزوار','view'],['rep','البلاغات','reports'],['rc','إعدادات التطبيق','config'],['ver','الإصدارات','versions'],['bk','النسخ','backups'],['em','🚨 طوارئ','emergency'],['tools','أدوات','tools'],['rl','الصلاحيات','roles']];
+const ADM_TABS=[['ov','نظرة عامة','view'],['act','النشاط','view'],['us','المستخدمون','users'],['cr','الرصيد','credits'],['cost','التكاليف','cost'],['mon','الحالة','monitor'],['vis','الزوار','view'],['rep','البلاغات','reports'],['un','فك الحظر','users'],['rc','إعدادات التطبيق','config'],['ver','الإصدارات','versions'],['bk','النسخ','backups'],['em','🚨 طوارئ','emergency'],['tools','أدوات','tools'],['rl','الصلاحيات','roles']];
 const ADM_NEW=['cost','mon','rc','ver','bk','em','rl'];
 const EM_SW={ai_text:'كل الذكاء الاصطناعي',ai_image:'توليد الصور',ai_search:'البحث بالإنترنت',backup:'النسخ السحابي',login:'تسجيل الدخول',tracking:'تتبع الزيارات'};
 const ADM_SVC={ai_text:'نص',ai_image:'صور',ai_search:'بحث'};
