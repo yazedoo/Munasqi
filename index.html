@@ -497,6 +497,18 @@ button:active,.btn:active,.chip:active,.pal-card:active,.cbtn:active,summary:act
 .acc-av{width:46px;height:46px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--on);background:linear-gradient(135deg,var(--gold2),var(--gold))}
 </style>
 </head>
+<style>
+.bellb{position:relative}.bellb.has svg{animation:tkring 1.6s ease-in-out infinite;transform-origin:50% 12%}
+@keyframes tkring{0%,60%,100%{transform:rotate(0)}5%,15%,25%{transform:rotate(14deg)}10%,20%,30%{transform:rotate(-14deg)}}
+.tkbdg{position:absolute;top:-3px;inset-inline-start:-3px;min-width:18px;height:18px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.tkdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e5484d;margin-inline-start:6px}
+.tkb{max-width:85%;padding:10px 13px;border-radius:16px;white-space:pre-wrap;word-break:break-word;line-height:1.7;font-size:15px}
+.tkb.u{background:color-mix(in srgb,var(--gold) 22%,var(--card));align-self:flex-start}
+.tkb.d{background:var(--card);border:1px solid var(--line);align-self:flex-end}
+.tkb small{display:block;opacity:.55;font-size:11px;margin-top:4px}
+.tkrow{width:100%;text-align:start;margin:8px 0;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.bellb.has svg{animation:none}}
+</style>
 <body>
 <noscript><main style="padding:24px;font-family:sans-serif;direction:rtl;text-align:center"><h1>منسّقي — منسّق ملابسك الخاص</h1><p>ارفع ملابسك واترك الباقي علينا: إطلالات حسب الجو وذوقك بالذكاء الاصطناعي. الدخول بحساب Google. فعّل جافاسكربت لاستخدام الموقع.</p></main></noscript>
 
@@ -554,6 +566,7 @@ button:active,.btn:active,.chip:active,.pal-card:active,.cbtn:active,summary:act
 <script>
 'use strict';
 // ====== أدوات عامة ======
+let tkUnread=0;
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd=(d=new Date())=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
@@ -2021,7 +2034,7 @@ function home(){
   const dsb=cfg.lastBackupAt?Math.floor((Date.now()-cfg.lastBackupAt)/864e5):null;
   const needBak=!S.demo&&!S.bakHide&&S.items.length>=3&&(Number(cfg.backupReminderDays)||0)>0&&(dsb===null||dsb>=Number(cfg.backupReminderDays));
   const extraBanners=(S.demo?`<div class="note">🎈 <b>هذي تجربة سريعة</b> بقطع وهمية عشان تشوف شكل التطبيق، وما ينحفظ منها شي. جاهز تبدأ بخزانتك؟<br><button class="btn sm" id="demoExit" style="margin-top:8px">يلا أبدأ بخزانتي</button></div>`:'')+(needBak?`<div class="note">💾 <b>خزانتك تستاهل نسخة احتياطية</b><br>${dsb===null?'للحين ما أخذت نسخة.':'مرّ '+dsb+' يوم على آخر نسخة.'} لو انمسح المتصفح ما نقدر نرجّعها لك، وياخذ منك ثواني.<div class="acts" style="margin-top:8px"><button class="btn sm" id="bakNow">خذ نسخة الحين</button><button class="btn sm" id="bakLater">بعدين</button></div></div>`:'');
-  return `<div class="topbar"><div><h1>وين طالع اليوم${cfg.name?'، '+esc(cfg.name):''}؟</h1><p class="sub">اكتب وين رايح وأنسّق لك من ملابسك (${S.items.length} قطعة)</p></div><div class="corner">${LITE?`<button class="cbtn" data-go="saved" aria-label="المحفوظة"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS.heart}</svg></button><button class="cbtn" data-go="history" aria-label="السابقة"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS.clock}</svg></button>`:''}<button class="cbtn" id="dailyBtn" aria-label="لبس اليوم" ${S.dailyBusy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></div></div>
+  return `<div class="topbar"><div><h1>وين طالع اليوم${cfg.name?'، '+esc(cfg.name):''}؟</h1><p class="sub">اكتب وين رايح وأنسّق لك من ملابسك (${S.items.length} قطعة)</p></div><div class="corner">${LITE?`<button class="cbtn" data-go="saved" aria-label="المحفوظة"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS.heart}</svg></button><button class="cbtn" data-go="history" aria-label="السابقة"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS.clock}</svg></button>`:''}${tkBell()}<button class="cbtn" id="dailyBtn" aria-label="لبس اليوم" ${S.dailyBusy?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></div></div>
   ${extraBanners}
   ${S.showDaily?(S.dailyBusy&&!S.dailyLook?'<div class="card" style="text-align:center;padding:28px 16px;margin-bottom:14px"><div class="spin" style="margin:0 auto 12px"></div><b>أجهّز لك لبس اليوم حسب الطقس…</b></div>':(S.dailyLook?'<div style="margin-bottom:14px">'+lookCard(S.dailyLook)+'</div>':'')):''}
   ${S.items.length<3?'<div class="note">خزانتك فيها قطع قليلة. افتح «خزانتي» وارفع ملابسك، وتكفي مرة وحدة.</div>':''}
@@ -2242,9 +2255,9 @@ function settings(){
   const MAP={'الملف الشخصي والتطبيق':'me','الذوق وتفضيلات التنسيق':'style','التجربة الافتراضية والخزانة':'closet','اللغة':'lang','المظهر':'look','ألوان التطبيق':'look','النسخة الاحتياطية وإدارة البيانات':'data','الطقس والوحدات':'loc','الصور والتكلفة':'img','علامات تجارية مفضلة':'brands','الخصوصية والقفل':'priv','ميزات إضافية':'features','حول التطبيق':'about'};
   const G={};let cur='api';
   [...box.children].forEach(n=>{if(n.tagName==='H1')return;if(n.tagName==='H2')cur=MAP[n.textContent.trim()]||cur;(G[cur]=G[cur]||[]).push(n.outerHTML)});
-  const page=S.setPage||null;if(page==='guide')G.guide=[guideHTML()];
+  const page=S.setPage||null;if(page==='guide')G.guide=[guideHTML()];if(page==='support')G.support=['<div id="tkBox"></div>'];
   const pName=(PERSONA[cfg.persona]||PERSONA.candid).ar;
-  const rows=[['guide','book','دليل الاستخدام',''],...(PROXY?[]:[['api','key','مفتاح Gemini والنماذج',cfg.key?'مفعّل':'غير مضاف']]),['me','user','معلوماتي',cfg.gender||''],['style','spark','شخصية المنسق والذوق',pName],['brands','tag','العلامات التجارية المفضلة',cfg.brands?'محددة':''],['closet','hang','الخزانة والتجربة الافتراضية',''],['loc','sun','الطقس والوحدات',cfg.unit==='F'?'°ف':'°م'],['img','image','الصور والتكلفة',cfg.autoImg===false?'مجاني':'ذكاء اصطناعي'],['lang','globe','اللغة (language)',EN()?'English':'العربية'],['look','palette','المظهر والألوان',{dark:'داكن',light:'فاتح',system:'حسب الجهاز'}[cfg.mode]||''],['priv','lock','الخصوصية والقفل',cfg.pinHash?'مفعّل':'غير مفعّل'],['data','db','النسخة الاحتياطية والبيانات',''],['features','spark','ميزات إضافية',''],['about','info','حول التطبيق','']].filter(r=>!(NOIMG&&r[0]==='img')&&!(LITE&&['guide','closet','features'].includes(r[0])));
+  const rows=[['guide','book','دليل الاستخدام',''],['support','chat','الدعم الفني (تواصل مع المطوّر)',tkUnread>0?`<span class="tkdot"></span> ${tkUnread} جديد`:''],...(PROXY?[]:[['api','key','مفتاح Gemini والنماذج',cfg.key?'مفعّل':'غير مضاف']]),['me','user','معلوماتي',cfg.gender||''],['style','spark','شخصية المنسق والذوق',pName],['brands','tag','العلامات التجارية المفضلة',cfg.brands?'محددة':''],['closet','hang','الخزانة والتجربة الافتراضية',''],['loc','sun','الطقس والوحدات',cfg.unit==='F'?'°ف':'°م'],['img','image','الصور والتكلفة',cfg.autoImg===false?'مجاني':'ذكاء اصطناعي'],['lang','globe','اللغة (language)',EN()?'English':'العربية'],['look','palette','المظهر والألوان',{dark:'داكن',light:'فاتح',system:'حسب الجهاز'}[cfg.mode]||''],['priv','lock','الخصوصية والقفل',cfg.pinHash?'مفعّل':'غير مفعّل'],['data','db','النسخة الاحتياطية والبيانات',''],['features','spark','ميزات إضافية',''],['about','info','حول التطبيق','']].filter(r=>!(NOIMG&&r[0]==='img')&&!(LITE&&['guide','closet','features'].includes(r[0])));
   const en=EN(),back=LTR()?'‹':'›',fwd=LTR()?'›':'‹';
   const title=(rows.find(r=>r[0]===page)||[])[2]||'';
   return `<div class="${page?'hide':''}"><h1>الإعدادات</h1><p class="sub">بياناتك على جوالك، وما تنرفع للسحابة إلا إذا ضغطت «احفظ».</p><div style="margin-bottom:14px">${accountCard()}<button class="btn sm" data-fb style="width:100%;margin-top:10px">✉️ أرسل ملاحظة أو مشكلة للمطوّر</button></div><div class="slist">${rows.map(r=>`<button class="srow" data-sp-go="${r[0]}"><span class="si"><svg viewBox="0 0 24 24" aria-hidden="true">${ICS[r[1]]}</svg></span><span class="sl">${r[2]}</span><span class="sv">${r[3]}</span><span class="sc">${fwd}</span></button>`).join('')}</div></div>
@@ -2703,6 +2716,7 @@ function bind(){
     };
     A.querySelectorAll('[data-sp-go]').forEach(r=>r.onclick=()=>{S.setPage=r.dataset.spGo;render();scrollTo(0,0)});
     A.querySelectorAll('[data-sp-back]').forEach(b=>b.onclick=()=>{S.setPage=null;render();scrollTo(0,0)});
+    if(S.tab==='settings'&&S.setPage==='support')tkMount($('#tkBox'));
     $('#redoWel').onclick=()=>welcome();
     $('#remSel').onchange=async e=>{const h=+e.target.value;
       if(h){if(!('Notification' in window)){e.target.value=0;return toast('جوالك ما يدعم التنبيهات',1)}
@@ -3173,6 +3187,8 @@ async function adminPanel(keepTab){
       body.innerHTML=list('msg','رسائل المستخدمين')+list('err','أخطاء التطبيق')+'<h3>للكل</h3><button class="btn sm danger" id="resetAll">تصفير استهلاك الجميع هذا الشهر</button>';
       body.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{try{await admRpc('admin_del_report',{p_id:Number(b.dataset.del)});await show()}catch{msg('ما تمت العملية')}});
       $('#resetAll',P).onclick=async()=>{if(!confirm('تصفّر استهلاك كل المستخدمين؟'))return;try{await admRpc('admin_reset_all');msg('تم التصفير')}catch{msg('ما تمت العملية')}};
+    }else if(A.tab==='tk'){
+      admTk(body,msg,()=>A.tab==='tk');
     }else if(A.tab==='un'){
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
       let d;try{d=await admRpc('admin_appeals')}catch{body.innerHTML='';msg('ما قدرت أجيب الطلبات، تأكد إنك شغّلت ban.sql');return}
@@ -3242,7 +3258,7 @@ async function adminPanel(keepTab){
   return'ok';
 }
 //#V2-START
-const ADM_TABS=[['ov','نظرة عامة','view'],['act','النشاط','view'],['us','المستخدمون','users'],['cr','الرصيد','credits'],['cost','التكاليف','cost'],['mon','الحالة','monitor'],['vis','الزوار','view'],['rep','البلاغات','reports'],['un','فك الحظر','users'],['rc','إعدادات التطبيق','config'],['ver','الإصدارات','versions'],['bk','النسخ','backups'],['em','🚨 طوارئ','emergency'],['tools','أدوات','tools'],['rl','الصلاحيات','roles']];
+const ADM_TABS=[['ov','نظرة عامة','view'],['act','النشاط','view'],['us','المستخدمون','users'],['cr','الرصيد','credits'],['cost','التكاليف','cost'],['mon','الحالة','monitor'],['vis','الزوار','view'],['rep','البلاغات','reports'],['tk','التذاكر','reports'],['un','فك الحظر','users'],['rc','إعدادات التطبيق','config'],['ver','الإصدارات','versions'],['bk','النسخ','backups'],['em','🚨 طوارئ','emergency'],['tools','أدوات','tools'],['rl','الصلاحيات','roles']];
 const ADM_NEW=['cost','mon','rc','ver','bk','em','rl'];
 const EM_SW={ai_text:'كل الذكاء الاصطناعي',ai_image:'توليد الصور',ai_search:'البحث بالإنترنت',backup:'النسخ السحابي',login:'تسجيل الدخول',tracking:'تتبع الزيارات'};
 const ADM_SVC={ai_text:'نص',ai_image:'صور',ai_search:'بحث'};
@@ -3486,7 +3502,7 @@ function guideHTML(){
  +`<div class="gsec"><h3>الإعدادات</h3><ul class="gl"><li>معلوماتك، وشخصية المنسق (صديق صريح / أنيق رسمي / مرِح).</li><li>الذوق المتعلَّم تلقائياً من تفاعلك.</li><li>اللغة والمظهر والألوان، وقفل التطبيق برمز، والنسخة الاحتياطية.</li></ul></div>`;
 }
 // ====== تجميع الأدوات ======
-const ICS={key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',spark:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',hang:'<path d="M8.5 4h7l4 3.5-2.5 3-2.5-1.5V20h-5V9L6 10.5l-2.5-3z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',palette:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',db:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',bag:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',bars:'<path d="M5 20V10M12 20V4M19 20v-7"/>',heart:'<path d="M12 20.5s-7.5-4.7-9.5-9.6C1.1 7.6 3.5 4.5 7 4.5c2 0 3.8 1 5 2.5 1.2-1.5 3-2.5 5-2.5 3.5 0 5.9 3.1 4.5 6.4-2 4.9-9.5 9.6-9.5 9.6z"/>',home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',cog:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>',clock:'<path d="M3.5 12a8.5 8.5 0 1 0 2.3-5.8L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 7.5V12l3 2"/>'};
+const ICS={chat:'<path d="M21 12a8 8 0 0 1-11.7 7L3 21l2-5.5A8 8 0 1 1 21 12z"/>',key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',spark:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',hang:'<path d="M8.5 4h7l4 3.5-2.5 3-2.5-1.5V20h-5V9L6 10.5l-2.5-3z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',palette:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',db:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',bag:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',bars:'<path d="M5 20V10M12 20V4M19 20v-7"/>',heart:'<path d="M12 20.5s-7.5-4.7-9.5-9.6C1.1 7.6 3.5 4.5 7 4.5c2 0 3.8 1 5 2.5 1.2-1.5 3-2.5 5-2.5 3.5 0 5.9 3.1 4.5 6.4-2 4.9-9.5 9.6-9.5 9.6z"/>',home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',cog:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>',clock:'<path d="M3.5 12a8.5 8.5 0 1 0 2.3-5.8L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 7.5V12l3 2"/>'};
 const TG=[['spark','التقييم والمساعد الذكي','🪞💬'],['bag','التسوق والبيع','🏷📸🔎🛍'],['cal','تخطيط السفر والأسبوع','🧳📅'],['hang','الإطلالات','⚖🎡📁'],['bars','التحليلات والعناية','🧺🧼📊']];
 function applyToolFilter(){
   const q=(S.toolQ||'').trim().toLowerCase();
@@ -3796,6 +3812,69 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
   window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 }
 
+
+// ====== التذاكر: محادثة مع المطوّر + جرس الإشعارات ======
+const tkRpc=(fn,b)=>admRpc(fn,b);
+function tkBell(){return session?`<button class="cbtn bellb${tkUnread>0?' has':''}" data-tkgo aria-label="الإشعارات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b class="tkbdg" ${tkUnread>0?'':'hidden'}>${tkUnread}</b></button>`:''}
+function tkPaint(){document.querySelectorAll('.bellb').forEach(b=>{b.classList.toggle('has',tkUnread>0);const g=b.querySelector('.tkbdg');if(g){g.textContent=tkUnread;g.hidden=!(tkUnread>0)}})}
+async function tkPoll(){
+  if(!session||!/^https:$/.test(location.protocol))return;
+  try{const n=Number(await tkRpc('tk_unread'))||0;const up=n>tkUnread;tkUnread=n;tkPaint();
+    if(up&&S.tab==='settings'&&!S.setPage)render();
+    if(up&&!(S.tab==='settings'&&S.setPage==='support'))toast('وصلك رد من المطوّر 🔔')}catch{}
+}
+setTimeout(tkPoll,2500);setInterval(tkPoll,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tkPoll()});
+document.addEventListener('click',e=>{if(!e.target.closest('[data-tkgo]'))return;S.tab='settings';S.setPage='support';navDir='fwd';render({animateTab:true});scrollTo(0,0)});
+// زر «أرسل ملاحظة للمطوّر» في الإعدادات: لو مسجّل دخول يفتح الدعم الفني بدل النافذة البسيطة
+document.addEventListener('click',e=>{
+  if(!session||!e.target.closest('[data-fb]'))return;
+  e.stopImmediatePropagation();S.tab='settings';S.setPage='support';S.tkNew=1;render();scrollTo(0,0);
+},true);
+const tkTime=t=>new Date(t).toLocaleString('ar-SA',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+function tkBubbles(msgs,adm){return msgs.map(m=>{const mine=adm?m.sender==='dev':m.sender==='user';return `<div class="tkb ${mine?'u':'d'}">${esc(m.body)}<small>${m.sender==='dev'?'المطوّر':'أنت'} · ${tkTime(m.created_at)}</small></div>`}).join('')}
+async function tkThread(box,id,adm,back){
+  box.innerHTML='<p class="sub">جاري التحميل…</p>';
+  let d;try{d=await tkRpc(adm?'admin_tk_msgs':'tk_msgs',{p_id:id})}catch{box.innerHTML='<div class="warn">ما قدرت أفتح المحادثة.</div>';return}
+  if(!adm){tkPoll()}
+  const open=d.status==='open';
+  box.innerHTML=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><button class="btn sm" id="tkBack">رجوع</button><span class="sub" style="margin:0">${open?'🟢 مفتوحة':'⚪ مغلقة'}${adm?' · '+esc(d.email||''):''}</span>${adm&&open?'<button class="btn sm" id="tkClose" style="margin-inline-start:auto">إقفال التذكرة ✅</button>':''}</div>${adm&&d.info?`<p class="sub" style="font-size:12px;margin:0 0 8px">${esc(d.info)}</p>`:''}<div id="tkMsgs" style="display:flex;flex-direction:column;gap:8px">${tkBubbles(d.msgs,adm)}</div>${open?`<textarea id="tkIn" rows="3" maxlength="1000" placeholder="${adm?'اكتب ردك…':'اكتب رسالتك…'}" style="width:100%;box-sizing:border-box;margin-top:12px;font:inherit;font-size:16px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--tx)"></textarea><button class="btn primary" id="tkSend" style="width:100%;margin-top:8px">إرسال</button>`:'<p class="sub" style="margin-top:14px">التذكرة مغلقة. تقدر تفتح تذكرة جديدة من الصفحة السابقة.</p>'}`;
+  $('#tkBack',box).onclick=back;
+  const sc=()=>scrollTo(0,document.body.scrollHeight);
+  if($('#tkSend',box))$('#tkSend',box).onclick=async()=>{
+    const t=$('#tkIn',box).value.trim();if(!t)return;const b=$('#tkSend',box);b.disabled=true;
+    try{await tkRpc(adm?'admin_tk_reply':'tk_send',{p_id:id,p_text:t});await tkThread(box,id,adm,back);sc()}catch{toast('ما انرسلت، جرّب مرة ثانية',1);b.disabled=false}
+  };
+  if($('#tkClose',box))$('#tkClose',box).onclick=async()=>{if(!confirm('تقفل التذكرة؟ بيوصل المستخدم إشعار.'))return;try{await tkRpc('admin_tk_close',{p_id:id});back()}catch{toast('ما تمت العملية',1)}};
+}
+async function tkMount(box){
+  if(!box)return;
+  if(!session){box.innerHTML='<div class="card"><p class="sub" style="margin:0 0 10px">سجّل دخولك بحساب Google عشان تفتح محادثة مع المطوّر وتوصلك الردود.</p><button class="btn primary" id="tkLogin" style="width:100%">تسجيل الدخول</button></div>';$('#tkLogin',box).onclick=signIn;return}
+  const list=async()=>{
+    box.innerHTML='<p class="sub">جاري التحميل…</p>';
+    let r=[];try{r=await tkRpc('tk_my')}catch{box.innerHTML='<div class="warn">ما قدرت أجيب التذاكر. تأكد إن المطوّر شغّل tickets.sql.</div>';return}
+    tkUnread=r.filter(x=>x.user_unread).length;tkPaint();
+    box.innerHTML=`<div class="card"><label class="lbl" style="margin-top:0">تذكرة جديدة</label><textarea id="tkNew" rows="3" maxlength="1000" placeholder="اكتب مشكلتك أو ملاحظتك…" style="width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--tx)"></textarea><button class="btn primary" id="tkMake" style="width:100%;margin-top:8px">فتح محادثة مع المطوّر</button></div><h3>تذاكري</h3>${r.map(x=>`<button class="card tkrow" data-tk="${Number(x.id)}"><span style="min-width:0"><b>${esc(x.subject||'')}</b><br><span class="sub" style="font-size:12px">${x.status==='open'?'🟢 مفتوحة':'⚪ مغلقة'} · ${tkTime(x.updated_at)}</span></span>${x.user_unread?'<span class="tkdot"></span>':''}</button>`).join('')||'<p class="sub">ما عندك تذاكر.</p>'}`;
+    if(S.tkNew){S.tkNew=0;$('#tkNew',box).focus()}
+    $('#tkMake',box).onclick=async()=>{const t=$('#tkNew',box).value.trim();if(!t)return;const b=$('#tkMake',box);b.disabled=true;
+      try{const id=await tkRpc('tk_create',{p_text:t,p_info:(devPlatform()+' '+screen.width+'x'+screen.height)});toast('وصلت للمطوّر، بيجيك رد هنا 🤍');tkThread(box,Number(id),false,list)}
+      catch(e){toast(e&&e.status===400?'عندك 3 تذاكر مفتوحة، انتظر الرد أو اكتب في وحدة منها':'ما قدرت أرسلها، جرّب بعد شوي',1);b.disabled=false}};
+    box.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>tkThread(box,Number(b.dataset.tk),false,list));
+  };
+  list();
+}
+async function admTk(body,msg,alive){
+  const list=async()=>{
+    body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
+    let d;try{d=await admRpc('admin_tk_list')}catch{body.innerHTML='';msg('ما قدرت أجيب التذاكر، تأكد إنك شغّلت tickets.sql');return}
+    if(!alive())return;
+    const row=x=>`<button class="card tkrow" data-tk="${Number(x.id)}"><span style="min-width:0"><b>${esc(x.subject||'')}</b><br><span class="sub" style="font-size:12px">${esc(x.email||'')} · ${admTime(x.updated_at)}</span></span>${x.dev_unread?'<span class="tkdot"></span>':''}</button>`;
+    const o=d.filter(x=>x.status==='open'),c=d.filter(x=>x.status!=='open');
+    body.innerHTML=`<h3>مفتوحة (${o.length})</h3>${o.map(row).join('')||'<p class="sub">ما فيه تذاكر مفتوحة 🎉</p>'}<h3>مغلقة (${c.length})</h3>${c.map(row).join('')||'<p class="sub">—</p>'}`;
+    body.querySelectorAll('[data-tk]').forEach(b=>b.onclick=()=>tkThread(body,Number(b.dataset.tk),true,list));
+  };
+  list();
+}
 </script>
 </body>
 </html>
