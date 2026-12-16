@@ -1,6 +1,12 @@
 .git
+.gitignore
+.assetsignore
+.wrangler
 node_modules
 functions
 netlify
+netlify.toml
 worker.js
 wrangler.jsonc
+*.sql
+*.md
