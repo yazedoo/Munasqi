@@ -3258,11 +3258,11 @@ async function adminPanel(keepTab){
   return'ok';
 }
 //#V2-START
-const ADM_TABS=[['ov','نظرة عامة','view'],['act','النشاط','view'],['us','المستخدمون','users'],['cr','الرصيد','credits'],['cost','التكاليف','cost'],['mon','الحالة','monitor'],['vis','الزوار','view'],['rep','البلاغات','reports'],['tk','التذاكر','reports'],['un','فك الحظر','users'],['rc','إعدادات التطبيق','config'],['ver','الإصدارات','versions'],['bk','النسخ','backups'],['em','🚨 طوارئ','emergency'],['tools','أدوات','tools'],['rl','الصلاحيات','roles']];
+const ADM_TABS=[['ov','نظرة عامة','view'],['act','النشاط','view'],['us','المستخدمون','users'],['cr','الرصيد','credits'],['cost','التكاليف','cost'],['mon','الحالة','monitor'],['vis','الزوار','view'],['rep','البلاغات','reports'],['tk','التذاكر','tickets'],['un','فك الحظر','users'],['rc','إعدادات التطبيق','config'],['ver','الإصدارات','versions'],['bk','النسخ','backups'],['em','🚨 طوارئ','emergency'],['tools','أدوات','tools'],['rl','الصلاحيات','roles']];
 const ADM_NEW=['cost','mon','rc','ver','bk','em','rl'];
 const EM_SW={ai_text:'كل الذكاء الاصطناعي',ai_image:'توليد الصور',ai_search:'البحث بالإنترنت',backup:'النسخ السحابي',login:'تسجيل الدخول',tracking:'تتبع الزيارات'};
 const ADM_SVC={ai_text:'نص',ai_image:'صور',ai_search:'بحث'};
-const ADM_PERMS={view:'النظرة والنشاط والزوار',users:'المستخدمون',credits:'الرصيد',reports:'البلاغات',tools:'الأدوات',cost:'التكاليف',monitor:'الحالة',config:'إعدادات التطبيق',versions:'الإصدارات',backups:'النسخ',emergency:'الطوارئ'};
+const ADM_PERMS={view:'النظرة والنشاط والزوار',users:'المستخدمون',credits:'الرصيد',reports:'البلاغات',tickets:'التذاكر',tools:'الأدوات',cost:'التكاليف',monitor:'الحالة',config:'إعدادات التطبيق',versions:'الإصدارات',backups:'النسخ',emergency:'الطوارئ'};
 const ADM_ROLES={super_admin:'سوبر أدمن',admin:'أدمن',manager:'مدير',assistant:'مساعد'};
 const usd=x=>'$'+Number(x||0).toFixed(Math.abs(Number(x))<1?4:2);
 const mb=b=>(Number(b||0)/1048576).toFixed(1)+' ميقا';
@@ -3826,11 +3826,6 @@ async function tkPoll(){
 setTimeout(tkPoll,2500);setInterval(tkPoll,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tkPoll()});
 document.addEventListener('click',e=>{if(!e.target.closest('[data-tkgo]'))return;S.tab='settings';S.setPage='support';navDir='fwd';render({animateTab:true});scrollTo(0,0)});
-// زر «أرسل ملاحظة للمطوّر» في الإعدادات: لو مسجّل دخول يفتح الدعم الفني بدل النافذة البسيطة
-document.addEventListener('click',e=>{
-  if(!session||!e.target.closest('[data-fb]'))return;
-  e.stopImmediatePropagation();S.tab='settings';S.setPage='support';S.tkNew=1;render();scrollTo(0,0);
-},true);
 const tkTime=t=>new Date(t).toLocaleString('ar-SA',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
 function tkBubbles(msgs,adm){return msgs.map(m=>{const mine=adm?m.sender==='dev':m.sender==='user';return `<div class="tkb ${mine?'u':'d'}">${esc(m.body)}<small>${m.sender==='dev'?'المطوّر':'أنت'} · ${tkTime(m.created_at)}</small></div>`}).join('')}
 async function tkThread(box,id,adm,back){
