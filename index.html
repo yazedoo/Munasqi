@@ -969,22 +969,25 @@ function showBanned(){
   if($('#banned'))return;
   const B=document.createElement('div');B.id='banned';B.setAttribute('role','alertdialog');B.setAttribute('aria-modal','true');
   B.style.cssText='position:fixed;inset:0;z-index:2147483647;overflow:auto;background:var(--bg);color:var(--tx);padding:calc(env(safe-area-inset-top) + 24px) 22px calc(env(safe-area-inset-bottom) + 24px)';
-  B.innerHTML=`<div style="max-width:420px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:16px;text-align:center">
-    <div style="font-size:46px">🚫</div>
-    <h1 style="margin:0;font-size:26px;line-height:1.5">ما تقدر تدخل لأنك محظور</h1>
-    <p class="sub" style="margin:0">تظن إن هذا خطأ؟ اكتب لنا وبنراجع طلبك.</p>
-    <textarea id="banText" rows="4" maxlength="400" aria-label="رسالتك" placeholder="اكتب رسالتك هنا" style="width:100%;box-sizing:border-box"></textarea>
-    <input id="banMail" type="email" dir="ltr" aria-label="إيميلك" placeholder="email@example.com" style="width:100%;box-sizing:border-box">
-    <button class="btn" id="banSend">اطلب فك الحظر</button>
-    <p class="sub" id="banMsg" role="status" style="margin:0"></p>
-    <button class="btn sm" id="banRetry" style="align-self:center">انفك حظري؟ حاول مرة ثانية</button>
+  let u={};try{u=JSON.parse(banGet('lastUser'))||{}}catch{}
+  const field='width:100%;box-sizing:border-box;background:var(--bg);color:var(--tx);border:1px solid color-mix(in srgb,var(--gold) 30%,transparent);border-radius:14px;padding:13px 14px;font:inherit;font-size:16px';
+  B.style.background='radial-gradient(ellipse at 50% 16%,color-mix(in srgb,var(--gold) 18%,var(--bg)),var(--bg) 62%)';
+  B.innerHTML=`<div style="max-width:400px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:22px;text-align:center">
+    <svg viewBox="0 0 96 96" width="92" height="92" aria-hidden="true" style="align-self:center;color:var(--gold)"><circle cx="48" cy="48" r="40" fill="none" stroke="currentColor" stroke-width="7"/><path d="M20 20L76 76" stroke="currentColor" stroke-width="7"/></svg>
+    <div><h1 style="margin:0 0 8px;font-size:26px;line-height:1.5">ما تقدر تدخل لأنك محظور</h1>
+    <p class="sub" style="margin:0;font-size:15px">تظن إن هذا خطأ؟ اكتب لنا وبنراجع طلبك.</p></div>
+    <div class="card" style="display:flex;flex-direction:column;gap:12px;padding:16px;margin:0">
+      <textarea id="banText" rows="4" maxlength="400" aria-label="رسالتك" placeholder="اكتب رسالتك هنا" style="${field};resize:none"></textarea>
+      ${u.email?'':`<input id="banMail" type="email" dir="ltr" aria-label="إيميلك" placeholder="إيميلك" style="${field}">`}
+      <button class="btn" id="banSend" style="width:100%;background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:700">اطلب فك الحظر</button>
+      <p class="sub" id="banMsg" role="status" style="margin:0;font-size:13px"></p>
+    </div>
+    <button id="banRetry" style="background:none;border:0;color:var(--mut);font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer">انفك حظرك؟ حاول مرة ثانية</button>
   </div>`;
   document.body.appendChild(B);
-  let u={};try{u=JSON.parse(banGet('lastUser'))||{}}catch{}
-  $('#banMail',B).value=u.email||'';
   $('#banSend',B).onclick=async e=>{
-    const t=$('#banText',B).value.trim(),m=$('#banMail',B).value.trim(),out=$('#banMsg',B);
-    if(!t||!m){out.textContent='اكتب رسالتك وإيميلك أول';return}
+    const t=$('#banText',B).value.trim(),m=u.email||$('#banMail',B).value.trim(),out=$('#banMsg',B);
+    if(!t||!m){out.textContent='أكمل البيانات أول';return}
     e.target.disabled=true;
     let ok=false;try{ok=await report('msg',`[طلب فك حظر]\nالإيميل: ${m}\nالمعرّف: ${u.id||'غير معروف'}\n${t}`)}catch{}
     out.textContent=ok?'وصلتنا رسالتك ✓':'ما انرسلت، جرّب مرة ثانية';
@@ -993,6 +996,7 @@ function showBanned(){
   $('#banRetry',B).onclick=()=>{try{localStorage.removeItem('banned')}catch{}setSession(null);signIn()};
 }
 async function checkBan(){
+  if(session&&!banGet('lastUser'))try{const c=JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));localStorage.setItem('lastUser',JSON.stringify({id:c.sub,email:c.email||''}))}catch{}
   if(banGet('banned'))showBanned();
   let u={};try{u=JSON.parse(banGet('lastUser'))||{}}catch{}
   if(!u.id)return;
