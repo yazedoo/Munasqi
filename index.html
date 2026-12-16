@@ -854,6 +854,7 @@ try{session=JSON.parse(localStorage.getItem('sbSession'))}catch{}
 function setSession(t){
   session=t?{access_token:t.access_token,refresh_token:t.refresh_token,expires_at:Date.now()+(Number(t.expires_in)||3600)*1000}:null;
   if(!session){credits=null;creditsAt=0}
+  else try{const c=JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));localStorage.setItem('lastUser',JSON.stringify({id:c.sub,email:c.email||''}))}catch{}
   try{session?localStorage.setItem('sbSession',JSON.stringify(session)):localStorage.removeItem('sbSession')}catch{}
 }
 // قراءة التوكن من الرابط بعد الرجوع من Google
@@ -862,6 +863,7 @@ let authError='',justSignedIn=false;
   const h=new URLSearchParams(location.hash.slice(1));
   if(!h.get('access_token')&&!h.get('error'))return;
   if(h.get('access_token')){setSession(Object.fromEntries(h));justSignedIn=true}else authError='ما تم تسجيل الدخول، جرّب مرة ثانية';
+  if(h.get('error_code')==='user_banned'||/banned/i.test(h.get('error_description')||''))try{localStorage.setItem('banned','1')}catch{}
   history.replaceState(null,'',location.pathname+location.search);
 })();
 const signIn=()=>{let adm='';try{adm=localStorage.getItem('admIntent')}catch{}if(!adm&&swOff('login')){toast(swOff('login'),1);return}location.assign(SUPA+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+'/'))};
@@ -960,6 +962,46 @@ async function report(kind,text){
   const t=session&&await accessToken();if(t)h.Authorization='Bearer '+t;
   const r=await fetch(SUPA+'/rest/v1/reports',{method:'POST',headers:h,body:JSON.stringify({kind,text:String(text).slice(0,600),info:(devPlatform()+' '+screen.width+'x'+screen.height).slice(0,120)})});
   return r.ok;
+}
+// ====== صفحة الحظر وطلب فك الحظر ======
+const banGet=k=>{try{return localStorage.getItem(k)}catch{return null}};
+function showBanned(){
+  if($('#banned'))return;
+  const B=document.createElement('div');B.id='banned';B.setAttribute('role','alertdialog');B.setAttribute('aria-modal','true');
+  B.style.cssText='position:fixed;inset:0;z-index:2147483647;overflow:auto;background:var(--bg);color:var(--tx);padding:calc(env(safe-area-inset-top) + 24px) 22px calc(env(safe-area-inset-bottom) + 24px)';
+  B.innerHTML=`<div style="max-width:420px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:16px;text-align:center">
+    <div style="font-size:46px">🚫</div>
+    <h1 style="margin:0;font-size:26px;line-height:1.5">ما تقدر تدخل لأنك محظور</h1>
+    <p class="sub" style="margin:0">تظن إن هذا خطأ؟ اكتب لنا وبنراجع طلبك.</p>
+    <textarea id="banText" rows="4" maxlength="400" aria-label="رسالتك" placeholder="اكتب رسالتك هنا" style="width:100%;box-sizing:border-box"></textarea>
+    <input id="banMail" type="email" dir="ltr" aria-label="إيميلك" placeholder="email@example.com" style="width:100%;box-sizing:border-box">
+    <button class="btn" id="banSend">اطلب فك الحظر</button>
+    <p class="sub" id="banMsg" role="status" style="margin:0"></p>
+    <button class="btn sm" id="banRetry" style="align-self:center">انفك حظري؟ حاول مرة ثانية</button>
+  </div>`;
+  document.body.appendChild(B);
+  let u={};try{u=JSON.parse(banGet('lastUser'))||{}}catch{}
+  $('#banMail',B).value=u.email||'';
+  $('#banSend',B).onclick=async e=>{
+    const t=$('#banText',B).value.trim(),m=$('#banMail',B).value.trim(),out=$('#banMsg',B);
+    if(!t||!m){out.textContent='اكتب رسالتك وإيميلك أول';return}
+    e.target.disabled=true;
+    let ok=false;try{ok=await report('msg',`[طلب فك حظر]\nالإيميل: ${m}\nالمعرّف: ${u.id||'غير معروف'}\n${t}`)}catch{}
+    out.textContent=ok?'وصلتنا رسالتك ✓':'ما انرسلت، جرّب مرة ثانية';
+    e.target.disabled=ok;
+  };
+  $('#banRetry',B).onclick=()=>{try{localStorage.removeItem('banned')}catch{}setSession(null);signIn()};
+}
+async function checkBan(){
+  if(banGet('banned'))showBanned();
+  let u={};try{u=JSON.parse(banGet('lastUser'))||{}}catch{}
+  if(!u.id)return;
+  try{
+    const r=await fetch(SUPA+'/rest/v1/rpc/ban_status',{method:'POST',cache:'no-store',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_uid:u.id})});
+    if(!r.ok)return;
+    if(await r.json()===true){try{localStorage.setItem('banned','1')}catch{}showBanned()}
+    else{try{localStorage.removeItem('banned')}catch{}$('#banned')?.remove()}
+  }catch{}
 }
 let errSent=0;const errSeen=new Set();
 function logErr(m){m=String(m||'').slice(0,600);if(!m||errSent>=3||errSeen.has(m))return;errSeen.add(m);errSent++;report('err',m).catch(()=>{})}
@@ -3685,7 +3727,7 @@ let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hid
   S.tab='home';render({animateTab:true});backfillThumbs();if(!cfg.agreed)welcome();else if(PROXY&&!session&&!cfg.loginSkipped)loginScreen();storageCheck();
   if(authError)toast(authError,1);
   if(justSignedIn){toast('تم تسجيل الدخول ✓');track('login')}
-  trackVisit();loadConfig();
+  trackVisit();loadConfig();checkBan();setInterval(checkBan,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBan()});
   {let want=false;try{want=localStorage.getItem('admIntent')==='1';localStorage.removeItem('admIntent')}catch{}if(want&&session)adminOpen()}
   checkReminder();setInterval(checkReminder,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminder()});
   refreshAppIcon();
