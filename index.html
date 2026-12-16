@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="google-site-verification" content="qG9F4ei1Z7RFxc86-2ECzvs6DUf7h1S9_6qjy-5mCBg" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NfNgoX8XF/QDAx8aDPTYytkIPBaCjDLWv39Guw6KlzU=' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://shzersgqukwbqrxnagrr.supabase.co https://generativelanguage.googleapis.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://shzersgqukwbqrxnagrr.supabase.co https://generativelanguage.googleapis.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://www.cloudflarestatus.com; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="منسّقي">
@@ -344,11 +344,6 @@ body.locked>*:not(#lock):not(.toast){display:none!important}
 #lock .pat-node span{background:#ececee;border-color:#aaa}
 #lock .pat-node.on span{background:#0b0b0c;border-color:#0b0b0c;box-shadow:none}
 #lock .pat-svg polyline{stroke:#0b0b0c}
-
-:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
-@media(prefers-reduced-motion:reduce){
-  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
-}
 </style>
 
 <style id="munasqi-glass-tabsbar">
@@ -561,9 +556,8 @@ button:active,.btn:active,.chip:active,.pal-card:active,.cbtn:active,summary:act
 // ====== أدوات عامة ======
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const safeExternalUrl=value=>{try{const u=new URL(String(value||''),location.href);return u.protocol==='https:'?u.href:''}catch{return''}};
 const ymd=(d=new Date())=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
-const lsGet=k=>{try{const v=JSON.parse(localStorage.getItem(k)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return{}}};
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'{}')||{}}catch{return{}}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('ما قدرنا نحفظ إعداداتك، مساحة الجهاز ممتلئة',1)}};
 let shopImg='';
 let mirrorImg='';
@@ -778,7 +772,7 @@ const getDb=()=>_db||(_db=new Promise((ok,no)=>{
 }));
 async function tx(store,mode,fn){const d=await getDb();return new Promise((ok,no)=>{
   const t=d.transaction(store,mode);const req=fn(t.objectStore(store));
-  t.oncomplete=()=>ok(req&&req.result);t.onerror=()=>no(t.error||new Error('تعذّر إكمال عملية التخزين'));t.onabort=()=>no(t.error||new Error('ما انحفظ، يمكن مساحة الجهاز ممتلئة'))})}
+  t.oncomplete=()=>ok(req&&req.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error||new Error('ما انحفظ، يمكن مساحة الجهاز ممتلئة'))})}
 const dbAll=s=>tx(s,'readonly',o=>o.getAll());
 const dbPut=(s,v)=>S.demo?Promise.resolve():tx(s,'readwrite',o=>o.put(v));
 const dbDel=(s,id)=>S.demo?Promise.resolve():tx(s,'readwrite',o=>o.delete(id));
@@ -856,7 +850,7 @@ function getRecent7DaysItemIds(){
 const SUPA='https://shzersgqukwbqrxnagrr.supabase.co';
 const SUPA_KEY='sb_publishable_v5O4BVtBkFx8gS_lSYiejg_EPR9dBKA';
 let session=null,credits=null,creditsAt=0,refreshing=null;
-try{const saved=JSON.parse(localStorage.getItem('sbSession')||'null');if(saved&&typeof saved==='object'&&typeof saved.access_token==='string'&&saved.access_token.length<12000&&typeof saved.refresh_token==='string'&&saved.refresh_token.length<12000&&Number.isFinite(Number(saved.expires_at)))session={access_token:saved.access_token,refresh_token:saved.refresh_token,expires_at:Number(saved.expires_at)};else localStorage.removeItem('sbSession')}catch{try{localStorage.removeItem('sbSession')}catch{}}
+try{session=JSON.parse(localStorage.getItem('sbSession'))}catch{}
 function setSession(t){
   session=t?{access_token:t.access_token,refresh_token:t.refresh_token,expires_at:Date.now()+(Number(t.expires_in)||3600)*1000}:null;
   if(!session){credits=null;creditsAt=0}
@@ -870,7 +864,7 @@ let authError='',justSignedIn=false;
   if(h.get('access_token')){setSession(Object.fromEntries(h));justSignedIn=true}else authError='ما تم تسجيل الدخول، جرّب مرة ثانية';
   history.replaceState(null,'',location.pathname+location.search);
 })();
-const signIn=()=>location.assign(SUPA+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+'/'));
+const signIn=()=>{let adm='';try{adm=localStorage.getItem('admIntent')}catch{}if(!adm&&swOff('login')){toast(swOff('login'),1);return}location.assign(SUPA+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+'/'))};
 async function accessToken(){
   if(!session)return null;
   if(Date.now()<session.expires_at-60000)return session.access_token;
@@ -929,7 +923,8 @@ document.addEventListener('click',e=>{if(e.target.closest('#makeSellAdBtn')&&nee
 // ====== الحفظ السحابي (ملف خاص لكل حساب) ======
 async function cloud(act){
   const t=await accessToken();if(!t)return needLogin();
-  const uid=userInfo().id;if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uid))return toast('تعذّر التحقق من الحساب، سجّل الدخول مرة ثانية',1);const url=SUPA+'/storage/v1/object/backups/'+uid+'.json',h={apikey:SUPA_KEY,Authorization:'Bearer '+t};
+  if(act!=='del'&&swOff('backup'))return toast(swOff('backup'),1);
+  const url=SUPA+'/storage/v1/object/backups/'+userInfo().id+'.json',h={apikey:SUPA_KEY,Authorization:'Bearer '+t};
   if(act==='save'){
     if(!S.items.length)return toast('خزانتك فاضية، ما فيه شي ينحفظ',1);
     if(!confirm('تحفظ خزانتك الحالية بالسحابة؟ النسخة القديمة بتنستبدل.'))return;
@@ -940,7 +935,8 @@ async function cloud(act){
     for(const o of S.outfits)outfits.push(o.image&&o.image.length>60000?{...o,image:await squeeze(o.image,560,.7)}:o);
     const body=new Blob([JSON.stringify({items,outfits})]),LIMIT=5*1024*1024; // لازم يطابق حد المخزن في Supabase
     if(body.size>LIMIT)return toast(`خزانتك أكبر من مساحتك السحابية (${Math.ceil(body.size*100/LIMIT)}٪). احذف كم قطعة وجرّب.`,1);
-    const r=await fetch(url,{method:'POST',headers:{...h,'Content-Type':'application/json','x-upsert':'true'},body});
+    let r;try{r=await fetch(url,{method:'POST',headers:{...h,'Content-Type':'application/json','x-upsert':'true'},body})}catch(e){logBk(false,body.size,'network');throw e}
+    logBk(r.ok,body.size,r.ok?'':'http '+r.status);
     toast(r.ok?`انحفظت بالسحابة ✓ استخدمت ${Math.ceil(body.size*100/LIMIT)}٪ من مساحتك`:'ما قدرت أحفظ، جرّب مرة ثانية',!r.ok);
   }else if(act==='load'){
     const r=await fetch(url,{headers:h,cache:'no-store'});
@@ -977,13 +973,13 @@ document.addEventListener('click',async e=>{
 });
 
 // ====== عدّاد الزيارات (مجهول: رقم عشوائي بدون اسم أو بريد) ======
-const visitorId=(()=>{try{let v=localStorage.getItem('vid');if(!v){v=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);localStorage.setItem('vid',v)}return v}catch{return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)}})();
+const visitorId=(()=>{try{let v=localStorage.getItem('vid');if(!v){v=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);localStorage.setItem('vid',v)}return v}catch{return 'na'}})();
 function devPlatform(){
   const ua=navigator.userAgent||'';
   return /iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)?'iOS':/Android/.test(ua)?'Android':'Desktop';
 }
 function track(ev){
-  if(!/^https?:$/.test(location.protocol)||location.hostname==='localhost')return;
+  if(!/^https?:$/.test(location.protocol)||location.hostname==='localhost'||swOff('tracking'))return;
   try{
     const h={apikey:SUPA_KEY,'Content-Type':'application/json',Prefer:'return=minimal'};
     const row={visitor_id:visitorId,event:ev,signed_in:!!session,standalone:!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches),lang:String(navigator.language||'').slice(0,12),platform:devPlatform()};
@@ -995,17 +991,52 @@ function track(ev){
     // تسجيل الدخول فقط يُربط بالحساب؛ الزيارات العادية تبقى مجهولة
     if(ev==='login'&&session){const id=userInfo().id;if(id){h.Authorization='Bearer '+session.access_token;row.user_id=id}}
     fetch(SUPA+'/rest/v1/app_events',{method:'POST',keepalive:true,headers:h,body:JSON.stringify(row)}).catch(()=>{});
-    // IP is read server-side by the Edge Function; never request GPS or send a guessed IP from the browser.
-    fetch(SUPA+'/functions/v1/visitor-track',{method:'POST',keepalive:true,headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({visitor_id:visitorId,event:String(ev||'visit').slice(0,80),page:String(S.tab||location.pathname||'/').slice(0,180),referrer:document.referrer||'',language:String(navigator.language||'').slice(0,24),timezone:(Intl.DateTimeFormat().resolvedOptions().timeZone||'').slice(0,80),user_agent:ua,screen:row.screen,platform:row.platform})}).catch(()=>{});
   }catch{}
 }
-// نسجّل أسماء الصفحات والميزات فقط، من دون نصوص المستخدم أو محتوى الخزانة.
-document.addEventListener('click',e=>{
-  const el=e.target.closest('[data-a],[data-go],[data-tool]');if(!el)return;
-  const key=el.dataset.a?'action':el.dataset.go?'navigation':'tool';
-  const value=el.dataset.a||el.dataset.go||el.dataset.tool||'';
-  if(value)track('feature:'+key+':'+String(value).slice(0,40));
-});
+// ====== إعدادات وإيقاف خدمات عن بُعد + إصدارات (من لوحة المطوّر) ======
+var REMOTE={cfg:{},sw:{}},remoteAt=0;
+try{const c=JSON.parse(localStorage.getItem('remoteCache')||'{}');if(c&&typeof c==='object')REMOTE={cfg:c.cfg||{},sw:c.sw||{}}}catch{}
+function swOff(k){const s=REMOTE.sw&&REMOTE.sw[k];return s&&s.off?(s.msg||'هذه الخدمة موقوفة مؤقتاً، نرجع لكم قريباً 🤍'):''}
+async function remoteRefresh(force){
+  if(!/^https?:$/.test(location.protocol)||(!force&&Date.now()-remoteAt<60000))return;
+  remoteAt=Date.now();
+  try{
+    const r=await fetch(SUPA+'/rest/v1/app_remote?key=in.(config,switches)&select=key,value',{headers:{apikey:SUPA_KEY}});
+    if(!r.ok)return;
+    const n={cfg:{},sw:{}};(await r.json()).forEach(x=>{if(x.key==='config')n.cfg=x.value||{};if(x.key==='switches')n.sw=x.value||{}});
+    REMOTE=n;try{localStorage.setItem('remoteCache',JSON.stringify(n))}catch{}
+  }catch{}
+}
+const verCmp=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0?1:-1}return 0};
+const rollBucket=()=>{let h=0;for(const c of String(visitorId))h=(h*31+c.charCodeAt(0))>>>0;return h%100};
+async function checkVersion(){
+  try{
+    const r=await fetch(SUPA+'/rest/v1/app_versions?select=version,notes,rollout_pct,min_version&order=created_at.desc&limit=1',{headers:{apikey:SUPA_KEY}});
+    if(!r.ok)return;const v=(await r.json())[0];if(!v||$('#verBar'))return;
+    const force=!!v.min_version&&verCmp(v.min_version,APP_VER)>0;
+    if(!force&&(verCmp(v.version,APP_VER)<=0||rollBucket()>=Number(v.rollout_pct??100)))return;
+    const go=async()=>{try{(await navigator.serviceWorker?.getRegistrations?.()||[]).forEach(g=>g.unregister());await Promise.all((await caches.keys()).map(k=>caches.delete(k)))}catch{}location.reload()};
+    const B=document.createElement('div');B.id='verBar';B.setAttribute('role',force?'alertdialog':'status');
+    if(force){
+      B.style.cssText='position:fixed;inset:0;z-index:111;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);color:var(--tx);text-align:center';
+      B.innerHTML='<div style="max-width:420px"><div style="font-size:40px">✦</div><h1 style="margin:10px 0;font-size:24px">تحديث مطلوب</h1><p class="sub" id="verT"></p><button class="btn primary" id="verGo" style="width:100%">تحديث الآن</button><p class="sub" style="font-size:13px;margin-top:14px">هل أنت مطوّر؟ سجّل دخولك من <a href="#" data-adm-login style="color:var(--gold2);font-weight:700">هنا</a></p></div>';
+      document.body.appendChild(B);$('#verT',B).textContent=v.notes||'فيه نسخة جديدة لازم تنزّلها عشان يكمل التطبيق.';$('#verGo',B).onclick=go;
+    }else{
+      B.style.cssText='position:fixed;bottom:calc(env(safe-area-inset-bottom) + 12px);left:12px;right:12px;max-width:616px;margin:0 auto;z-index:60;background:var(--card2);border:1px solid var(--gold);border-radius:16px;padding:12px 14px;display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.6;box-shadow:0 10px 30px rgba(0,0,0,.3)';
+      const t=document.createElement('div');t.style.flex='1';t.textContent='فيه تحديث جديد'+(v.notes?': '+v.notes:'');
+      const u=document.createElement('button');u.className='btn sm primary';u.textContent='تحديث';u.onclick=go;
+      const x=document.createElement('button');x.className='btn sm';x.textContent='✕';x.setAttribute('aria-label','إغلاق');x.onclick=()=>B.remove();
+      B.append(t,u,x);document.body.appendChild(B);
+    }
+  }catch{}
+}
+function logAi(svc,model,u){
+  if(!PROXY||!session||!u)return;
+  accessToken().then(t=>{if(!t)return;fetch(SUPA+'/rest/v1/rpc/log_ai_usage',{method:'POST',keepalive:true,headers:{apikey:SUPA_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({p_service:svc,p_model:String(model).slice(0,60),p_in:Number(u.promptTokenCount)||0,p_out:(Number(u.candidatesTokenCount)||0)+(Number(u.thoughtsTokenCount)||0)})}).catch(()=>{})}).catch(()=>{});
+}
+function logBk(ok,bytes,err){
+  accessToken().then(t=>{if(!t)return;fetch(SUPA+'/rest/v1/rpc/log_backup_event',{method:'POST',keepalive:true,headers:{apikey:SUPA_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({p_ok:!!ok,p_bytes:Math.round(bytes)||0,p_err:String(err||'').slice(0,120)})}).catch(()=>{})}).catch(()=>{});
+}
 // شاشة الصيانة (تُفعَّل من لوحة المطوّر)
 function showMaintenance(text){
   if($('#maint'))return;
@@ -1018,6 +1049,7 @@ function showMaintenance(text){
 // إعدادات من المطوّر: إعلان (شريط يظهر مرة وحدة لكل إعلان) + وضع الصيانة. لو فشل الطلب ما يصير شي.
 async function loadConfig(){
   if(!/^https?:$/.test(location.protocol))return;
+  remoteRefresh(true);checkVersion();
   try{
     const r=await fetch(SUPA+'/rest/v1/app_config?key=in.(announcement,maintenance)&select=key,value,updated_at',{headers:{apikey:SUPA_KEY}});
     if(!r.ok)return;
@@ -1045,18 +1077,22 @@ const API='https://generativelanguage.googleapis.com/v1beta/models';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const friendly=(s,m)=>/API key not valid|API_KEY_INVALID/i.test(m||'')?'المفتاح مو صحيح، تأكد منه في الإعدادات':s===401||s===403?(PROXY?'الخدمة غير متاحة لك حالياً':'المفتاح ما عنده صلاحية، تأكد منه أو جرّب مفتاح ثاني'):s===429?'الضغط كثير الحين أو خلص رصيدك المجاني، جرّب بعد شوي 🤍':s===404?'النموذج مو متوفر، غيّره من الإعدادات':s>=500?'خدمة Google مشغولة الحين، جرّب بعد دقيقة وأنا معك 🤍':'صار خلل بسيط، جرّب مرة ثانية 🤍';
 async function gemini(model,body){
+  remoteRefresh();
+  const _k=body?.generationConfig?.responseModalities?.includes?.('IMAGE')?'ai_image':body?.tools?.some?.(t=>t.google_search)?'ai_search':'ai_text';
+  const _off=swOff('ai_text')||(_k!=='ai_text'&&swOff(_k));if(_off)throw new Error(_off);
+  if(PROXY){if(model===cfg.textModel&&REMOTE.cfg.textModel)model=REMOTE.cfg.textModel;else if(model===cfg.imageModel&&REMOTE.cfg.imageModel)model=REMOTE.cfg.imageModel}
   if(!cfg.key)throw new Error('حط مفتاح Gemini من الإعدادات أول وبعدين كمّل');
   let err;
   const token=PROXY?await accessToken():null;
   if(PROXY&&!token)throw new Error(session?'تأكد من النت وجرّب مرة ثانية':'سجّل دخولك بحساب Google أول (من الإعدادات)');
-  for(let n=0;n<4;n++){
+  for(let n=0;n<(Number(REMOTE.cfg.maxRetries)||4);n++){
     if(n)await sleep(2500*n+Math.random()*1000);
     let r;
     try{r=await fetch(`${PROXY||API}/${model}:generateContent`,{method:'POST',headers:PROXY?{'Content-Type':'application/json',Authorization:'Bearer '+token}:{'Content-Type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(body)})}
     catch{err=new Error('ما قدرنا نوصل لـ Google، تأكد من النت عندك');err.code=0;continue}
     const j=await r.json().catch(()=>({}));
     if(PROXY)showCredits(r.headers.get('x-percent-left'),r.headers.get('x-unlimited')==='1');
-    if(r.ok)return j;
+    if(r.ok){logAi(_k,model,j.usageMetadata);return j}
     if(PROXY&&(r.status===401||r.status===402)){
       if(r.status===401){setSession(null);render()}
       err=new Error(j.error?.message&&r.status===402?j.error.message:'انتهت جلستك، سجّل دخولك مرة ثانية');err.code=r.status;break;
@@ -1269,59 +1305,12 @@ async function weather(city){
   }catch{return''}
 }
 
-let heicConverterPromise=null;
-async function convertHeicForBrowser(file){
-  if(!heicConverterPromise){
-    heicConverterPromise=new Promise((resolve,reject)=>{
-      if(typeof window.heic2any==='function')return resolve(window.heic2any);
-      const script=document.createElement('script');
-      script.src='https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
-      script.onload=()=>typeof window.heic2any==='function'?resolve(window.heic2any):reject(new Error('تعذّر تحميل محوّل HEIC'));
-      script.onerror=()=>reject(new Error('تعذّر تحميل محوّل HEIC؛ تأكد من اتصال الإنترنت'));
-      document.head.appendChild(script);
-    });
-  }
-  const convert=await heicConverterPromise;
-  const result=await convert({blob:file,toType:'image/jpeg',quality:.9});
-  return Array.isArray(result)?result[0]:result;
-}
-async function shrink(file,max=1024){
-  if(!file)throw new Error('ما تم اختيار صورة');
-  if(file.size>50*1024*1024)throw new Error('حجم الصورة أكبر من 50 ميجابايت؛ اختر صورة أصغر');
-  const name=(file.name||'').toLowerCase();
-  const isHeic=/\.(heic|heif)$/.test(name)||/image\/(heic|heif)/i.test(file.type||'');
-  let source=file;
-  const drawBlob=async blob=>{
-    let bitmap=null;
-    try{
-      if('createImageBitmap' in window)bitmap=await createImageBitmap(blob);
-      if(bitmap){
-        const k=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
-        const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bitmap.width*k));c.height=Math.max(1,Math.round(bitmap.height*k));
-        const x=c.getContext('2d');if(!x)throw new Error('تعذّر تجهيز الصورة');
-        x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bitmap,0,0,c.width,c.height);bitmap.close?.();
-        return c.toDataURL('image/jpeg',.88);
-      }
-    }catch(e){try{bitmap?.close?.()}catch{}}
-    const u=URL.createObjectURL(blob);
-    try{
-      const im=new Image();
-      await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=()=>reject(new Error('صيغة الصورة غير مدعومة في هذا المتصفح'));im.src=u});
-      const k=Math.min(1,max/Math.max(im.naturalWidth||im.width,im.naturalHeight||im.height));
-      const c=document.createElement('canvas');c.width=Math.max(1,Math.round((im.naturalWidth||im.width)*k));c.height=Math.max(1,Math.round((im.naturalHeight||im.height)*k));
-      const x=c.getContext('2d');if(!x)throw new Error('تعذّر تجهيز الصورة');
-      x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
-      return c.toDataURL('image/jpeg',.88);
-    }finally{URL.revokeObjectURL(u)}
-  };
-  try{return await drawBlob(source)}catch(firstError){
-    if(isHeic){
-      try{source=await convertHeicForBrowser(file);return await drawBlob(source)}
-      catch(convertError){throw new Error('تعذّر فتح صورة HEIC/HEIF. تأكد من الإنترنت أو حوّلها إلى JPG؛ '+(convertError.message||''))}
-    }
-    throw new Error('تعذّر قراءة الصورة ('+(file.type||name.split('.').pop()||'صيغة غير معروفة')+'). جرّب JPG أو PNG أو WebP أو AVIF.');
-  }
-}
+function shrink(file,max=1024){return new Promise((ok,no)=>{
+  const im=new Image(),u=URL.createObjectURL(file);
+  im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');
+    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.88))};
+  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('ما قدرت أقرأ الصورة، جرّب JPG أو PNG'))};im.src=u})}
 
 // ====== الدفعة الثانية: 1) «قيّم لبسي» من صورة المراية وتعديل من الخزانة ======
 const MIRROR_SCHEMA={
@@ -1883,34 +1872,11 @@ async function markLookWorn(o){
 }
 
 // ====== الواجهة ======
-let latestRelease=null;
-async function loadLatestRelease(){
-  try{
-    const r=await fetch(SUPA+'/rest/v1/rpc/latest_app_release',{method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:'{}',cache:'no-store'});
-    if(!r.ok)return;const d=await r.json();if(!d||!d.version)return;latestRelease=d;render();
-  }catch{}
-}
-function releaseMarkup(){
-  if(!latestRelease)return '';
-  return `<section class="card" style="margin:0 0 14px;border:1px solid var(--gold);padding:14px"><div class="toolsrow"><b>✨ تحديث جديد · ${esc(latestRelease.version)}</b><small class="sub">${admDay(latestRelease.created_at)}</small></div><p style="white-space:pre-wrap;font-size:13px;line-height:1.8;margin:8px 0">${esc(latestRelease.whats_new||'')}</p><div class="acts"><button class="btn sm primary" data-release-open>عرض التحديث</button><button class="btn sm" data-release-dismiss>إخفاء</button></div></section>`;
-}
-function showReleasePopup(){
-  if(!latestRelease||latestRelease.placement!=='popup')return;
-  let seen='';try{seen=localStorage.getItem('releaseSeen')||''}catch{}if(seen===latestRelease.version)return;
-  const old=document.querySelector('#releasePopup');if(old)old.remove();
-  const el=document.createElement('div');el.id='releasePopup';el.style.cssText='position:fixed;inset:0;z-index:115;background:rgba(0,0,0,.68);display:grid;place-items:center;padding:22px';
-  el.innerHTML=`<div class="card" style="width:min(100%,520px);max-height:80vh;overflow:auto;padding:20px"><h2 style="margin-top:0">✨ تحديث جديد · ${esc(latestRelease.version)}</h2><p style="white-space:pre-wrap;line-height:1.9">${esc(latestRelease.whats_new||'')}</p><div class="acts"><button class="btn primary" id="releasePopupOk">تمام</button><button class="btn" id="releasePopupLink">فتح رابط التحديث</button></div></div>`;
-  document.body.appendChild(el);
-  const close=()=>{try{localStorage.setItem('releaseSeen',latestRelease.version)}catch{}el.remove()};
-  el.querySelector('#releasePopupOk').onclick=close;
-  el.querySelector('#releasePopupLink').onclick=()=>{const url=safeExternalUrl(latestRelease.url);if(url)window.open(url,'_blank','noopener,noreferrer');close()};
-}
 function render(opts={}){
   const a=$('#app');
   const pageChanged=lastRenderedMainTab!==null&&lastRenderedMainTab!==S.tab;
   const shouldFade=!!(opts.animateTab||opts.anim||pageChanged);
   lastRenderedMainTab=S.tab;
-  if(pageChanged&&typeof track==='function')track('page:'+S.tab);
   a.classList.toggle('noanim',!shouldFade);
   const IC={
   home:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
@@ -1923,13 +1889,7 @@ function render(opts={}){
 const tabs=[['home',IC.home,'الرئيسية'],['closet',IC.closet,'خزانتي'],...(LITE?[]:[['tools',IC.tools,'أدوات']]),['settings',IC.settings,'الإعدادات']];
   const pages={home,closet,tools:toolsPage,settings,saved:()=>looksPage('المحفوظة',looks().filter(o=>o.saved),'ما عندك إطلالات محفوظة للحين.<br>اضغط «حفظ» على أي تنسيق يعجبك.'),history:()=>looksPage('الإطلالات السابقة',looks(),'ما سوّينا لك أي إطلالة للحين.')};
   const screenAnim=shouldFade?` enter-${navDir}`:'';
-  a.innerHTML=`<main class="screen${screenAnim}" key="${S.tab}">${pages[S.tab]()}</main><nav class="tabsbar" aria-label="التنقل الرئيسي">${tabs.map(t=>`<button class="${S.tab===t[0]||(t[0]==='tools'&&(S.tab==='saved'||S.tab==='history'))?'on':''}" data-t="${t[0]}"><span class="ic">${t[1]}</span>${t[2]}</button>`).join('')}</nav>`;
-  if(latestRelease&&((S.tab==='home'&&['home','both'].includes(latestRelease.placement))||(S.tab==='settings'&&['settings','both'].includes(latestRelease.placement)))){
-    const main=a.querySelector('main.screen');if(main)main.insertAdjacentHTML('afterbegin',releaseMarkup());
-  }
-  a.querySelectorAll('[data-release-dismiss]').forEach(b=>b.onclick=()=>{latestRelease=null;render()});
-  a.querySelectorAll('[data-release-open]').forEach(b=>b.onclick=()=>{const url=safeExternalUrl(latestRelease?.url);if(url)window.open(url,'_blank','noopener,noreferrer')});
-  if(latestRelease?.placement==='popup')queueMicrotask(showReleasePopup);
+  a.innerHTML=`<main class="screen${screenAnim}" key="${S.tab}">${pages[S.tab]()}</main><nav class="tabsbar">${tabs.map(t=>`<button class="${S.tab===t[0]||(t[0]==='tools'&&(S.tab==='saved'||S.tab==='history'))?'on':''}" data-t="${t[0]}"><span class="ic">${t[1]}</span>${t[2]}</button>`).join('')}</nav>`;
   const nav=$('.tabsbar',a);
   if(nav){
     nav.querySelectorAll('button').forEach(b=>{
@@ -2008,10 +1968,10 @@ function closet(){
     <h2 style="margin:0 0 6px">🤳 استخرج القطع من صور لبسك</h2>
     <p class="sub" style="margin:0 0 12px">ارفع صورة سيلفي قدام المراية أو صورة طلعة قديمة، وGemini يطلع كل القطع اللي فيها (قميص، بنطال، حذاء، جاكيت…) ويضيفها لخزانتك بضغطة.</p>
     <button class="btn primary" style="margin-top:0" id="outfitPickBtn">✨ ارفع صورة إطلالة واستخرج القطع</button>
-    <input type="file" id="outfitFile" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" multiple class="hide">
+    <input type="file" id="outfitFile" accept="image/*" multiple class="hide">
   </div>
   <div class="drop" id="drop">📷 أو ارفع صور قطع منفردة (تقدر ترفع كم صورة مرة وحدة)<br><small style="color:var(--mut)">قطعة وحدة في كل صورة</small></div>
-  <input type="file" id="file" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" multiple class="hide"><div id="prog"></div>
+  <input type="file" id="file" accept="image/*" multiple class="hide"><div id="prog"></div>
   <div class="toolsrow"><input type="text" id="wardrobeSearch" placeholder="ابحث بالاسم أو اللون" value="${esc(S.search)}"><select id="seasonFilter"><option value="all">كل المواسم</option><option value="summer" ${S.filterSeason==='summer'?'selected':''}>صيفي</option><option value="winter" ${S.filterSeason==='winter'?'selected':''}>شتوي</option></select></div>
   <div class="toolsrow"><select id="sortSel">${[['new','الأحدث'],['most','الأكثر ارتداءً'],['least','الأقل ارتداءً'],['name','الاسم'],['price','الأغلى']].map(([v,l])=>`<option value="${v}" ${(S.sort||'new')===v?'selected':''}>${l}</option>`).join('')}</select><select id="colorSel"><option value="">كل الألوان</option>${[...new Set(S.items.flatMap(i=>i.colors||[]))].map(c=>`<option ${S.color===c?'selected':''}>${esc(c)}</option>`).join('')}</select><select id="formSel">${[['','كل المستويات'],['low','رياضي'],['mid','كاجوال'],['high','رسمي']].map(([v,l])=>`<option value="${v}" ${(S.form||'')===v?'selected':''}>${l}</option>`).join('')}</select><span class="chip ${S.favOnly?'on':''}" id="favOnly" style="align-self:center">♥ المفضلة</span></div>
   <div class="acts"><button class="btn sm" id="gapAnalysis">حلّل خزانتي واقترح القطع الناقصة</button></div><div id="gapResult"></div>
@@ -2128,14 +2088,14 @@ function toolsPage(){
  <div class="statgrid"><div class="stat"><b>${total.toFixed(0)}</b><small>قيمة الخزانة المسجلة</small></div><div class="stat"><b>${S.items.reduce((a,i)=>a+(Number(i.worn)||0),0)}</b><small>مرات ارتداء مسجلة</small></div></div>
 
  ${(()=>{const s=streakInfo();return `<div class="card" style="margin-top:12px"><h2 style="margin-top:0">🔥 تحدي عدم التكرار</h2><div class="statgrid" style="margin-top:0"><div class="stat"><b>${s.streak}</b><small>أيام متتالية بدون تكرار</small></div><div class="stat"><b>${s.best}</b><small>أفضل رقم لك</small></div></div><div class="streakdots">${s.dots.map(d=>`<span class="${d.c}">${d.t}<small>${d.l}</small></span>`).join('')}</div><p class="sub" style="margin:10px 0 0">${s.badge} · ${s.msg}</p></div>`})()}
- <div class="card"><h2 style="margin-top:0">🪞 قيّم لبسي (صورة المراية)</h2><p class="sub">ارفع صورة لبسك قدام المراية وأعطيك درجة وصراحة وتعديل من خزانتك يقلل التكلفة.</p><input type="file" id="mirrorFile" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" class="hide"><button class="btn" id="mirrorPickBtn">📷 اختر صورة المراية</button><div id="mirrorPreview" style="margin-top:10px">${mirrorImg?`<img src="${mirrorImg}" style="width:120px;height:140px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">`:''}</div><input type="text" id="mirrorOccasion" placeholder="المناسبة أو الطلعة (اختياري، مثل: عشاء أو دوام)" style="margin-top:10px"><button class="btn primary" id="mirrorEvalBtn">قيّم لبسي الآن</button><div id="mirrorEvalResult"></div></div>
+ <div class="card"><h2 style="margin-top:0">🪞 قيّم لبسي (صورة المراية)</h2><p class="sub">ارفع صورة لبسك قدام المراية وأعطيك درجة وصراحة وتعديل من خزانتك يقلل التكلفة.</p><input type="file" id="mirrorFile" accept="image/*" class="hide"><button class="btn" id="mirrorPickBtn">📷 اختر صورة المراية</button><div id="mirrorPreview" style="margin-top:10px">${mirrorImg?`<img src="${mirrorImg}" style="width:120px;height:140px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">`:''}</div><input type="text" id="mirrorOccasion" placeholder="المناسبة أو الطلعة (اختياري، مثل: عشاء أو دوام)" style="margin-top:10px"><button class="btn primary" id="mirrorEvalBtn">قيّم لبسي الآن</button><div id="mirrorEvalResult"></div></div>
 
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">🧳 تخطيط السفر والأسبوع بضغطة</h2><p class="sub">اكتب وجهتك أو أسبوعك وعدد الأيام، وأجهّز لك شنطة متداخلة وطقس الأيام بدون تكرار غير مبرر.</p><input type="text" id="tripDestInp" placeholder="مثال: سفر 4 أيام لدبي أو أسبوع عمل في الرياض"><div class="toolsrow"><select id="tripDaysSel">${[2,3,4,5,6,7].map(d=>`<option value="${d}" ${d===4?'selected':''}>${d} أيام</option>`).join('')}</select><select id="tripModeSel"><option value="trip">سفر / رحلة</option><option value="week">أسبوع كامل</option></select></div><button class="btn primary" id="tripPlanBtn">جهّز الشنطة والخطة بضغطة</button><div id="tripPlannerResult"></div></div>
 
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">🏷️ بيع القطع غير المستخدمة</h2><p class="sub">رصد القطع الراكدة (${daysLimit} يوم+) وصياغة إعلان جاهز (عنوان، وصف، سعر مقترح) للنشر في حراج أو إنستغرام.</p>${staleItems.length?`<div class="toolsrow"><select id="sellItemSel">${staleItems.map(i=>`<option value="${i.id}">${esc(i.name)} (${CAT[i.category]})</option>`).join('')}</select><select id="sellPlatformSel"><option value="حراج">حراج</option><option value="إنستغرام">إنستغرام</option></select></div><button class="btn primary" id="makeSellAdBtn">صغ إعلان البيع الجاهز</button>`:`<p class="sub">ما عندك قطع راكدة حالياً — تقدر تختار أي قطعة من خزانتك لصياغة إعلان لها:</p><div class="toolsrow"><select id="sellItemSel">${S.items.map(i=>`<option value="${i.id}">${esc(i.name)}</option>`).join('')}</select><select id="sellPlatformSel"><option value="حراج">حراج</option><option value="إنستغرام">إنستغرام</option></select></div><button class="btn primary" id="makeSellAdBtn">صغ إعلان البيع الجاهز</button>`}</div>
 
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">💬 مساعد الأزياء بالمحادثة</h2><textarea id="stylistAsk" rows="3" placeholder="مثلاً: نسّق لي كاجوال للجامعة من ملابسي..."></textarea><button class="btn primary" id="askStylist">اسأل Gemini</button><div class="chips">${[['☀️ إطلالة اليوم','اقترح لي إطلالة اليوم من خزانتي، متنوعة ومناسبة للاستخدام اليومي.'],['🧳 قائمة سفر','جهز قائمة ملابس لسفر 3 أيام من خزانتي مع توضيح القطع الناقصة.'],['🎨 تناسق الألوان','اقترح تناسق ألوان بين قطع خزانتي وأي ألوان تنقصني.'],['🔁 قطع مهملة','كيف أستفيد من القطع اللي ما ألبسها كثير في خزانتي؟']].map(([l,q])=>`<span class="chip" data-q="${esc(q)}">${l}</span>`).join('')}${['جامعة','دوام','زواج','سفر','عشاء','رياضة'].map(x=>`<span class="chip" data-occasion="${x}">${x}</span>`).join('')}</div><div id="stylistAnswer"></div></div>
- <div class="card" style="margin-top:12px"><h2 style="margin-top:0">📸 مساعد التسوق بالصور</h2><p class="sub">ارفع صورة قطعة عجبتك، وGemini يحلّلها ويقترح لك شبيه لها من خزانتك أو يدوّر لك على الويب.</p><input type="file" id="visShopFile" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" class="hide"><button class="btn" id="visShopPick">📷 اختر صورة قطعة للتسوق</button><div id="visShopPreview" style="margin-top:10px"></div><button class="btn primary" id="visShopRun">حلّل الصورة وابحث عن مشابه</button><div id="visShopResult"></div></div>
+ <div class="card" style="margin-top:12px"><h2 style="margin-top:0">📸 مساعد التسوق بالصور</h2><p class="sub">ارفع صورة قطعة عجبتك، وGemini يحلّلها ويقترح لك شبيه لها من خزانتك أو يدوّر لك على الويب.</p><input type="file" id="visShopFile" accept="image/*" class="hide"><button class="btn" id="visShopPick">📷 اختر صورة قطعة للتسوق</button><div id="visShopPreview" style="margin-top:10px"></div><button class="btn primary" id="visShopRun">حلّل الصورة وابحث عن مشابه</button><div id="visShopResult"></div></div>
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">🔎 ابحث عن ملابس تشبه وصفك</h2><p class="sub">اوصف القطعة اللي تدور عليها، وGemini يحلّل وصفك ويدوّر لك على الويب عن متاجر وقطع شبيهة.</p><textarea id="fashionSearchAsk" rows="4" placeholder="مثلاً: جاكيت رجالي أوفرسايز بلون زيتي، قصير قليلًا، بأزرار معدنية وجيوب أمامية... "></textarea><div class="toolsrow"><select id="fashionSearchType"><option value="any">كل أنواع المتاجر</option><option value="store">متاجر ملابس معروفة</option><option value="budget">خيارات اقتصادية</option><option value="premium">علامات ومتاجر مميزة</option></select><select id="fashionSearchCountry"><option value="Saudi Arabia">السعودية</option><option value="United Arab Emirates">الإمارات</option><option value="Kuwait">الكويت</option><option value="Qatar">قطر</option><option value="United States">عالمي</option></select></div><button class="btn primary" id="fashionSearchBtn">ابحث عن قطع مشابهة</button><div id="fashionSearchResult"></div><p class="sub" style="font-size:12px">النتائج روابط بحث وصفحات متاجر عامة، فتأكد من توفر القطعة والسعر وسياسة الاستبدال قبل لا تشتري.</p></div>
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">📅 تقويم الإطلالات</h2><label class="lbl">اختر التاريخ</label><input type="date" id="planDate" value="${today}"><label class="lbl">الإطلالة المحفوظة</label><select id="planLook"><option value="">اختر إطلالة</option>${opts}</select><div class="acts"><button class="btn sm" id="addPlan">أضف للتقويم</button><button class="btn sm" id="weekCardBtn">📲 بطاقة أسبوعي</button></div><div id="plansList">${extra.plans.map((p,n)=>`<div class="note">${esc(p.date)} — ${esc((S.outfits.find(o=>o.id===p.lookId)||{}).title||'إطلالة')} <button class="btn sm danger" data-plan-del="${n}">حذف</button></div>`).join('')||'<p class="sub">لا توجد خطط بعد.</p>'}</div></div>
  <div class="card" style="margin-top:12px"><h2 style="margin-top:0">🛍️ قائمة المشتريات</h2><div class="toolsrow"><input id="shoppingInput" type="text" placeholder="قطعة تحتاجها"><button class="btn sm" id="addShopping">إضافة</button></div><div id="shoppingList">${extra.shopping.map((x,n)=>`<div class="note">${esc(x)} <button class="btn sm danger" data-shop-del="${n}">حذف</button></div>`).join('')||'<p class="sub">القائمة فارغة.</p>'}</div></div>
@@ -2163,7 +2123,7 @@ async function searchSimilarClothes(){
   for(const ch of chunks){const w=ch.web||ch;const url=w.uri||w.url,title=w.title||w.name||url;if(url&&/^https?:\/\//i.test(url)&&!seen.has(url)){seen.add(url);refs.push({url,title})}}
   if(!txt&&!refs.length)throw new Error('ما لقيت نتائج، جرّب وصف أبسط أو تأكد إن النموذج يدعم البحث على الويب');
   out.innerHTML=`<div class="note">${esc(txt||'لقيت لك صفحات ممكن تفيدك في إيجاد قطع شبيهة.').replace(/\n/g,'<br>')}</div>`+(refs.length?`<h3>المتاجر والصفحات اللي لقيتها</h3><div class="search-links">${refs.map(r=>`<a class="note" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" style="display:block;margin:8px 0;text-decoration:none"><b>${esc(r.title)}</b><div class="sub" dir="ltr" style="overflow-wrap:anywhere">${esc(r.url)}</div></a>`).join('')}</div>`:'<p class="sub">ما طلعت روابط مباشرة هالمرة. تقدر تفتح بحث Google بالوصف.</p>');
- }catch(e){out.innerHTML=`<div class="note">ما قدرت أكمل البحث: ${esc(e.message)}<br><a href="https://www.google.com/search?q=${encodeURIComponent(q+' '+country+' clothing') }" target="_blank" rel="noopener noreferrer">افتح بحث Google بالوصف</a></div>`}
+ }catch(e){out.innerHTML=`<div class="note">ما قدرت أكمل البحث: ${esc(e.message)}<br><a href="https://www.google.com/search?q=${encodeURIComponent(q+' '+country+' clothing') }" target="_blank" rel="noopener">افتح بحث Google بالوصف</a></div>`}
 }
 
 async function askWardrobe(promptText,target){
@@ -2223,7 +2183,7 @@ function settingsAll(){
     <label class="lbl" style="margin-top:0">صورة التجربة الافتراضية</label>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       ${extra.userPhoto?`<img src="${extra.userPhoto}" style="width:72px;height:88px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">`:'<span class="sub" style="margin:0">ما فيه صورة شخصية محفوظة</span>'}
-      <input type="file" id="setPhotoInp" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" class="hide">
+      <input type="file" id="setPhotoInp" accept="image/*" class="hide">
       <button class="btn sm" id="setPhotoPick">📷 ${extra.userPhoto?'تغيير الصورة':'رفع صورة'}</button>
       ${extra.userPhoto?'<button class="btn sm danger" id="setPhotoDel">حذف الصورة</button>':''}
     </div>
@@ -2791,7 +2751,7 @@ function showOutfitCare(o){
 }
 function virtualTryOnModal(o){
   const sh=document.createElement('div');sh.className='sheet';
-  sh.innerHTML=`<div><h2 style="margin-top:0">🪞 التجربة الافتراضية على صورتك</h2><p class="sub">ارفع صورتك الشخصية وأوريك شكلك لابس إطلالة «${esc(o.title)}».</p><input type="file" id="tryPhotoInp" accept="image/*,.heic,.heif,.avif,.webp,.bmp,.tif,.tiff,.jfif" class="hide"><button class="btn" id="tryPickBtn">📷 ${extra.userPhoto?'تغيير صورتك المحفوظة':'رفع صورتك'}</button>${extra.userPhoto?`<div style="margin-top:10px"><img src="${extra.userPhoto}" style="width:90px;height:110px;object-fit:cover;border-radius:12px;border:1px solid var(--line)"></div>`:''}<button class="btn primary" id="tryRunBtn">توليد التجربة الافتراضية</button><div id="tryOut" style="margin-top:12px"></div></div>`;
+  sh.innerHTML=`<div><h2 style="margin-top:0">🪞 التجربة الافتراضية على صورتك</h2><p class="sub">ارفع صورتك الشخصية وأوريك شكلك لابس إطلالة «${esc(o.title)}».</p><input type="file" id="tryPhotoInp" accept="image/*" class="hide"><button class="btn" id="tryPickBtn">📷 ${extra.userPhoto?'تغيير صورتك المحفوظة':'رفع صورتك'}</button>${extra.userPhoto?`<div style="margin-top:10px"><img src="${extra.userPhoto}" style="width:90px;height:110px;object-fit:cover;border-radius:12px;border:1px solid var(--line)"></div>`:''}<button class="btn primary" id="tryRunBtn">توليد التجربة الافتراضية</button><div id="tryOut" style="margin-top:12px"></div></div>`;
   sh.onclick=e=>{if(e.target===sh)closeSheet(sh)};
   document.body.appendChild(sh);
   const fp=$('#tryPhotoInp',sh);
@@ -2842,12 +2802,10 @@ const LEGAL={
  privacy:`<h2 style="margin-top:0">خصوصيتك عندنا غالية 🤍</h2>
  <p class="sub">بدون تعقيد، هذا وش يصير ببياناتك بالضبط:</p>
  <h3>وين تنحفظ بياناتك؟</h3><p class="sub">خزانتك وصورك وإطلالاتك وتفضيلاتك كلها تنحفظ على جوالك بس، داخل المتصفح. ما نحفظ منها شي عندنا، وما نشوفها.</p>
- <h3>بيانات الزيارة</h3><p class="sub">لأمان الخدمة وقياس استخدامها، قد نسجّل عنوان IP، والدولة والمدينة التقريبيتين المستنتجتين منه، ونوع الجهاز والشركة المصنّعة ونظام التشغيل والمتصفح وإصداره، ووقت الزيارة والمنطقة الزمنية واللغة ومصدر الوصول، وعدد الزيارات وآخر زيارة والصفحات والميزات المستخدمة. نستخدم معرّفاً عشوائياً للتمييز بين الزائر الجديد والعائد. لا نطلب موقع GPS ولا نجمع محتوى خزانتك ضمن تحليلات الزيارة. الموقع المستنتج من IP تقريبي وقد يكون غير دقيق، خصوصاً عند استخدام VPN أو شبكات الهاتف.</p>
- <h3>وش يطلع من جوالك؟</h3><p class="sub">• عند طلب تحليل أو تنسيق، الصور والنصوص تمر عبر خدمة التطبيق إلى Google Gemini للمعالجة، وتنطبق عليها شروط Google.<br>• عند إدخال مدينة للطقس، يُرسل اسمها إلى Open-Meteo.<br>• بيانات الزيارة المذكورة أعلاه تُرسل إلى خادم التطبيق لتشغيل الإحصائيات وحماية الخدمة.<br>• لا نطلب جهات الاتصال أو الصور أو الموقع الدقيق لأغراض التحليلات.</p>
+ <h3>وش يطلع من جوالك؟</h3><p class="sub">• لما تطلب تحليل أو تنسيق، الصور والنصوص تمر عبر خدمة التطبيق وتروح لـ Google Gemini للمعالجة، وتنطبق عليها شروط Google.<br>• لو كتبت مدينتك للطقس، اسم المدينة يروح لخدمة Open-Meteo المجانية عشان تجيب الجو.<br>• رقم عشوائي مجهول مع نوع جهازك (آيفون/أندرويد/كمبيوتر) ولغته يُسجَّل عند فتح التطبيق وعند تسجيل الدخول، عشان نحسب عدد الزيارات.<br>• غير كذا ما يطلع شي.</p>
  
  <h3>حسابك</h3><p class="sub">لو سجّلت دخولك بحساب Google نحفظ اسمك وبريدك وتاريخ التسجيل وآخر دخول وعدّاد استهلاكك عشان نشغّل حسابك ورصيدك. ونسجّل كل مرة تسجّل فيها دخولك (الوقت ونوع الجهاز واللغة) مربوطة بحسابك. يقدر مطوّر التطبيق يشوف هذي المعلومات لإدارة الخدمة، وخزانتك وصورك ما ترتبط بالحساب أبداً.</p>
-  <h3>استخدام بيانات الزيارة</h3><p class="sub">تُستخدم البيانات لعرض إحصائيات مجمّعة وتحسين التطبيق وحماية الخدمة. لا نستخدمها لتحديد موقعك الدقيق ولا نبيعها للإعلانات. قد يُعالج عنوان IP ومعلومات المتصفح على خوادمنا ومزوّد تحديد الموقع التقريبي، ونحتفظ بها للمدة اللازمة لهذه الأغراض ثم نحذفها أو نقلّل إمكانية ربطها بك.</p>
- <h3>بدون إعلانات</h3><p class="sub">لا نبيع بيانات الزيارة ولا نستخدمها للإعلانات الموجّهة.</p>
+  <h3>بدون إعلانات</h3><p class="sub">ما فيه إعلانات ولا كوكيز للتتبع ولا أدوات تحليل من أطراف خارجية. الشي الوحيد اللي نعدّه هو عدد الزيارات وتسجيلات الدخول، بشكل مجهول تماماً.</p>
  <h3>تبي تمسح كل شي؟</h3><p class="sub">من الإعدادات ← «النسخة الاحتياطية وإدارة البيانات» تقدر تمسح كل بياناتك بضغطة. وإذا مسحت بيانات المتصفح تروح الخزانة، فخذ نسخة احتياطية من وقت لوقت.</p>
  <h3>قفل الرمز</h3><p class="sub">القفل يخفي التطبيق عن اللي يمسك جوالك، لكنه ما يشفّر البيانات.</p>`,
  terms:`<h2 style="margin-top:0">كم شي نتفق عليه 🤝</h2>
@@ -2855,7 +2813,6 @@ const LEGAL={
  <h3>التطبيق مجاني</h3><p class="sub">نقدمه لك كما هو، ونحاول يكون أفضل ما نقدر، بس ما نقدر نضمن إنه يشتغل بدون أي مشكلة أو إنه ما يتوقف يوم.</p>
  <h3>الذكاء الاصطناعي يغلط أحياناً</h3><p class="sub">الاقتراحات تساعدك، وما هي حقيقة مطلقة. شوف اللي يناسبك وخذ القرار أنت.</p>
  <h3>الاستخدام مجاني</h3><p class="sub">ما تحتاج مفتاح ولا حساب عند Google، وكل شي جاهز. قد يكون فيه حد يومي للاستخدام عشان الخدمة تكفي الجميع.</p>
- <h3>بيانات الزيارة والخصوصية</h3><p class="sub">باستخدام التطبيق، تُجمع بيانات تقنية ضرورية لتشغيل الخدمة وتحليل استخدامها، وقد تشمل عنوان IP ومعلومات الجهاز والمتصفح واللغة والمنطقة الزمنية ومصدر الزيارة والصفحات والميزات المستخدمة. الدولة والمدينة المستنتجتان من IP تقديريتان وليستا موقعاً دقيقاً، وقد تتغيران أو تصبحان غير دقيقتين بسبب VPN أو شبكة الاتصال. لا نطلب موقع GPS لهذا الغرض. راجع سياسة الخصوصية لمعرفة التفاصيل.</p>
  <h3>صورك مسؤوليتك</h3><p class="sub">ارفع صور لبسك وأغراضك أنت. لا ترفع صور أشخاص ما وافقوا، ولا شي ما تملكه أو ما يصح نشره.</p>
  <h3>النسخة الاحتياطية</h3><p class="sub">بياناتك في جوالك بس، فلو ضاع الجهاز أو انمسح المتصفح ما نقدر نرجّعها لك. خذ نسخة بين فترة وفترة.</p>
  <h3>تحديث الكلام هذا</h3><p class="sub">ممكن نعدّل هذي الصفحات مع تطوّر التطبيق، وبنبقيها بسيطة وواضحة.</p>`
@@ -3019,14 +2976,20 @@ async function admRpc(fn,body){
 }
 // keepTab: عند التحديث نبقى في نفس التبويب، واللوحة القديمة تبقى ظاهرة لين تجهز الجديدة (بدون وميض)
 async function adminPanel(keepTab){
-  let st;try{st=await admRpc('admin_stats')}catch(e){if(e&&(e.status===401||e.status===403)){try{await admRpc('admin_control_center');st={}}catch{return'denied'}}else return'error'}
+  let me0=null,st=null,e1=null;
+  try{me0=await admRpc('admin_me')}catch{}
+  try{st=await admRpc('admin_stats')}catch(e){e1=e}
+  const role=me0&&me0.role?me0.role:(st?'owner':null);
+  if(!role){const c=e1&&e1.status;return c===401||c===403?'denied':'error'}
+  const perms=me0&&me0.role?(me0.perms||[]):['*'],can=p=>perms.includes('*')||perms.includes(p);
   const old=$('#adminP'),sc=old?old.scrollTop:0;
   A.d=st;A.u=[];A.uTotal=0;
   if(keepTab)A.tab=keepTab;else{A.tab='ov';A.q='';A.f='all'}
+  if(!can((ADM_TABS.find(t=>t[0]===A.tab)||[])[2]))A.tab=(ADM_TABS.find(t=>can(t[2]))||['ov'])[0];
   const me=String(userInfo().email||'').toLowerCase();
   const P=document.createElement('div');P.id='adminP';
   P.style.cssText='position:fixed;inset:0;z-index:120;background:var(--bg);color:var(--tx);overflow:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 28px)';
-  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px;overflow-x:auto"><button data-t="ov">نظرة عامة</button><button data-t="act">النشاط</button><button data-t="us">المستخدمون</button><button data-t="cr">الرصيد</button><button data-t="vis">الزوار</button><button data-t="rep">البلاغات</button><button data-t="tools">أدوات</button><button data-t="ops">مركز الإدارة</button></div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admBody"></div></div>`;
+  P.innerHTML=`<div style="max-width:600px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-size:22px">🛠 لوحة المطوّر</h1><span style="display:flex;gap:8px"><button class="btn sm" id="admR">تحديث</button><button class="btn sm" id="admX">إغلاق</button></span></div><div class="seg" id="admTabs" style="margin:14px 0 4px;overflow-x:auto">${ADM_TABS.filter(t=>can(t[2])).map(t=>`<button data-t="${t[0]}">${t[1]}</button>`).join('')}</div><div id="admMsg" class="note" style="display:none;margin:10px 0"></div><div id="admAlert" class="note" style="display:none;margin:10px 0;border:1px solid var(--red);color:var(--red);line-height:1.9"></div><div id="admBody"></div></div>`;
   document.body.appendChild(P);
   if(old)old.remove();
   const body=$('#admBody',P);
@@ -3078,7 +3041,7 @@ async function adminPanel(keepTab){
   };
   const show=async()=>{
     P.querySelectorAll('#admTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===A.tab));
-    if(A.tab==='ov')body.innerHTML=admOverview(A.d);
+    if(A.tab==='ov')body.innerHTML=A.d?admOverview(A.d):'<p class="sub" style="margin-top:14px">أرقام النظرة العامة متاحة للمالك حالياً.</p>';
     else if(A.tab==='act'){
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
       try{const d=await admRpc('admin_activity');if(A.tab==='act')body.innerHTML=admActivity(d)}catch{body.innerHTML='';msg('ما قدرت أجيب النشاط')}
@@ -3100,13 +3063,12 @@ async function adminPanel(keepTab){
       $('#resetAll',P).onclick=async()=>{if(!confirm('تصفّر استهلاك كل المستخدمين؟'))return;try{await admRpc('admin_reset_all');msg('تم التصفير')}catch{msg('ما تمت العملية')}};
     }else if(A.tab==='vis'){
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
-      let d;try{d=await admRpc('admin_visitor_analytics')}catch{body.innerHTML='<div class="card"><b>تحليلات الزوار الجديدة غير مهيأة بعد.</b><p class="sub">شغّل ملف SQL المرفق وانشر Edge Function باسم visitor-track، ثم حدّث اللوحة.</p></div>';return}
+      let d;try{d=await admRpc('admin_visitors')}catch{body.innerHTML='';msg('ما قدرت أجيب الزوار، تأكد إنك شغّلت visitors.sql');return}
       if(A.tab!=='vis')return;
-      const top=(t,l)=>`<h3>${t}</h3><div class="card">${admBars(l||[],r=>r.name,r=>r.n,r=>nf(r.n),110)}</div>`;
-      const rows=Array.isArray(d.rows)?d.rows:[];
-      body.innerHTML=`<h3>ملخص الزوار</h3><div class="statgrid">${admSt(d.total_visits,'إجمالي الزيارات')}${admSt(d.unique_visitors,'زوار مختلفون')}${admSt(d.new_visitors,'زوار جدد')}${admSt(d.returning_visitors,'زوار عائدون')}</div>`+top('الدول الأكثر زيارة',d.countries)+top('المدن الأكثر زيارة (تقريبية)',d.cities)+top('الأجهزة الأكثر استخداماً',d.devices)+top('الشركات المصنّعة',d.manufacturers)+top('أنظمة التشغيل',d.operating_systems)+top('المتصفحات',d.browsers)+top('مصادر الدخول',d.sources)+`<h3>تفاصيل آخر ١٠٠ زيارة</h3><p class="sub">الموقع الجغرافي تقديري من IP وقد يتأثر باستخدام VPN أو مزود الإنترنت.</p><button class="btn sm" id="visCsv">نسخ القائمة</button>${rows.map(r=>`<div class="card" style="margin:8px 0;padding:12px;font-size:12.5px;line-height:1.9"><b>${r.is_returning?'زائر عائد':'زائر جديد'} · ${esc(String(r.visitor_id||'').slice(0,8))}</b><div class="sub" style="margin:0">${admTime(r.created_at)} · آخر زيارة: ${admTime(r.last_visit)}<br>IP: <bdi dir="ltr">${esc(r.ip_address||'غير متاح')}</bdi><br>الموقع التقريبي: ${esc([r.city,r.country].filter(Boolean).join('، ')||'غير متاح')}<br>الجهاز: ${esc([r.device_type,r.manufacturer,r.operating_system].filter(Boolean).join(' · ')||'—')}<br>المتصفح: ${esc([r.browser,r.browser_version].filter(Boolean).join(' ')||'—')}<br>اللغة والمنطقة الزمنية: ${esc([r.language,r.timezone].filter(Boolean).join(' · ')||'—')}<br>المصدر: ${esc(r.source||'مباشر')} · الزيارات: ${nf(r.visits)}<br>الصفحات/الميزات: ${esc((r.pages||[]).join('، ')||'—')}</div></div>`).join('')}`;
-      const cols=['created_at','visitor_id','ip_address','country','city','device_type','manufacturer','operating_system','browser','browser_version','timezone','language','source','visits','last_visit','pages'];
-      $('#visCsv',P).onclick=async()=>msg(await copy([cols.join(',')].concat(rows.map(r=>cols.map(k=>`"${String(Array.isArray(r[k])?r[k].join('|'):r[k]??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")}"`).join(','))).join('\n'))?'تم النسخ':'ما قدرت أنسخ');
+      const top=(t,l)=>`<h3>${t}</h3><div class="card">${admBars(l,r=>r.name,r=>r.n,r=>nf(r.n),110)}</div>`;
+      body.innerHTML=top('من وين جوا',d.sources)+top('المتصفحات',d.browsers)+top('المنطقة الزمنية',d.zones)+top('مقاس الشاشة',d.screens)+`<h3>آخر ١٠٠ زيارة</h3><button class="btn sm" id="visCsv">نسخ القائمة</button>${d.rows.map(r=>`<div class="card" style="margin:8px 0;padding:12px;font-size:12.5px;line-height:1.9"><b>${esc(r.email||'زائر '+String(r.visitor_id).slice(0,6))}</b><div class="sub" style="margin:0">${admTime(r.created_at)} · ${admDev(r)}<br>${esc([r.browser,r.screen,r.tz,r.source||'دخول مباشر'].filter(Boolean).join(' · '))}<br>عدد زياراته: ${nf(r.visits)}</div></div>`).join('')}`;
+      const cols=['created_at','email','visitor_id','platform','browser','screen','tz','lang','source','visits'];
+      $('#visCsv',P).onclick=async()=>msg(await copy([cols.join(',')].concat(d.rows.map(r=>cols.map(k=>'"'+String(r[k]??'').replace(/"/g,'""').replace(/^[=+@-]/,"'$&")+'"').join(','))).join('\n'))?'تم النسخ':'ما قدرت أنسخ');
     }else if(A.tab==='cr'){
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
       let d;try{d=await admRpc('admin_usage')}catch{body.innerHTML='';msg('ما قدرت أجيب الرصيد، تأكد إنك شغّلت admin.sql');return}
@@ -3119,32 +3081,9 @@ async function adminPanel(keepTab){
       body.querySelectorAll('[data-i]').forEach(c=>c.onclick=()=>{const u=d.users[c.dataset.i];$('#crE',P).value=u.email||'';$('#crU',P).value=u.custom??'';$('#crV',P).checked=u.unlimited;$('#crE',P).scrollIntoView({block:'center'})});
       $('#crSave',P).onclick=async()=>{const m=Number($('#crM',P).value),n=Number($('#crD',P).value);if(!(m>0&&n>0))return msg('اكتب أرقام أكبر من صفر');try{await admRpc('admin_set_limits',{p_monthly:m,p_daily:n,p_ai_off:$('#crOff',P).checked});msg('انحفظت الحدود')}catch{msg('ما تمت العملية')}};
       $('#crUser',P).onclick=async()=>{const email=$('#crE',P).value.trim(),v=$('#crU',P).value.trim();if(!email)return msg('اكتب الإيميل');try{const ok=await admRpc('admin_set_user',{p_email:email,p_monthly:v===''?null:Number(v),p_unlimited:$('#crV',P).checked,p_reset:$('#crR',P).checked});if(!ok)return msg('ما لقيت هذا الإيميل');await show();msg('تم')}catch{msg('ما تمت العملية')}};
-
-    }else if(A.tab==='ops'){
-      body.innerHTML='<p class="sub" style="margin-top:14px">جاري تحميل مركز الإدارة…</p>';
-      let d;try{d=await admRpc('admin_control_center')}catch{body.innerHTML='<div class="card"><b>مركز الإدارة غير مهيأ على الخادم بعد.</b><p class="sub">شغّل ملف SQL المرفق ثم أعد المحاولة. لا تُعرض صلاحيات أو بيانات وهمية.</p></div>';return}
-      if(A.tab!=='ops')return;
-      const rows=(arr,fn,empty)=>Array.isArray(arr)&&arr.length?arr.map(fn).join(''):('<p class="sub">'+empty+'</p>');
-      const safe=x=>esc(String(x??'—'));
-      const can=d.permissions||{};
-      body.innerHTML=`
-      <h3>الصلاحيات</h3><div class="card">
-       ${rows(d.roles,r=>`<div class="toolsrow" style="padding:7px 0"><span style="flex:1;min-width:0"><bdi dir="ltr">${safe(r.email)}</bdi><small class="sub" style="display:block;margin:2px 0">${safe(r.role)}</small></span><button class="btn sm" data-role-email="${safe(r.email)}" data-role="${safe(r.role)}">تعديل</button></div>`,'لا توجد أدوار مضافة')}
-       <div class="divider"></div><label class="lbl">إيميل الحساب</label><input id="opsEmail" type="email" placeholder="user@example.com"><label class="lbl">الدور</label><select id="opsRole"><option value="admin">مدير</option><option value="assistant">مساعد</option><option value="owner">مالك</option><option value="remove">إزالة الصلاحية</option></select><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0;font-size:13px"><label><input type="checkbox" id="opSet"> الإعدادات</label><label><input type="checkbox" id="opSvc"> تعطيل الخدمات</label><label><input type="checkbox" id="opRel"> الإصدارات</label><label><input type="checkbox" id="opBak"> النسخ الاحتياطية</label><label><input type="checkbox" id="opRoles"> إدارة الأدوار</label></div><button class="btn primary" id="opsRoleSave">حفظ الدور</button>
-       <p class="sub">المالك يدير الأدوار. المدير والمساعد حسب الصلاحيات التي يحددها المالك.</p></div>
-      <h3>تكاليف Gemini</h3><div class="statgrid">${admSt(d.usage?.requests||0,'الطلبات')}${admSt(d.usage?.tokens||0,'التوكن')}${admSt(Number(d.usage?.cost_usd||0).toFixed(4),'التكلفة بالدولار')}</div>
-      <div class="card">${rows(d.usage?.by_user,r=>`<div class="toolsrow"><bdi dir="ltr">${safe(r.email)}</bdi><span>${nf(r.tokens)} توكن · $${Number(r.cost_usd||0).toFixed(4)}</span></div>`,'لا توجد بيانات استخدام مسجلة')}<p class="sub">تسجيل التكلفة يتطلب تمرير طلبات Gemini عبر وسيط خادمي؛ الطلبات المباشرة من المتصفح لا توفر قياساً موثوقاً لكل مستخدم.</p></div>
-      <h3>حالة الخدمات</h3><div class="card">${rows(d.services,r=>`<div class="toolsrow"><span style="flex:1"><b>${safe(r.name)}</b><small class="sub" style="display:block">${safe(r.detail||r.last_checked||'')}</small></span><b>${safe(r.status||'غير معروف')}</b></div>`,'لا توجد نتائج فحص بعد')}</div>
-      <h3>إدارة الإصدارات والتحديثات</h3><div class="card"><label class="lbl">رقم الإصدار</label><input id="opsVersion" placeholder="مثال: 2.3.0" inputmode="decimal"><label class="lbl">رابط ملف HTML / التحديث</label><input id="opsUrl" dir="ltr" placeholder="https://..."><label class="lbl">ما الجديد في هذا الإصدار؟</label><textarea id="opsWhatsNew" rows="4" placeholder="اكتب الميزات والتحسينات والإصلاحات الجديدة..."></textarea><label class="lbl">مكان ظهور التحديث</label><select id="opsPlacement"><option value="home">الرئيسية</option><option value="settings">الإعدادات</option><option value="both">الرئيسية والإعدادات</option><option value="popup">نافذة منبثقة عند فتح التطبيق</option></select><button class="btn primary" id="opsRelease">نشر الإصدار</button><div class="divider"></div><b>الإصدارات المنشورة</b>
-      ${rows(d.releases,r=>`<div class="card" style="margin:8px 0;padding:11px"><div class="toolsrow"><b>الإصدار ${safe(r.version)}</b><small>${safe(r.status)}</small></div><p style="white-space:pre-wrap;margin:7px 0;font-size:13px">${safe(r.whats_new||'لا توجد تفاصيل مضافة')}</p><small class="sub">مكان الظهور: ${{home:'الرئيسية',settings:'الإعدادات',both:'الرئيسية والإعدادات',popup:'نافذة منبثقة'}[r.placement]||'غير محدد'} · ${admTime(r.created_at)}</small></div>`,'لا توجد إصدارات')}</div>
-      <h3>النسخ الاحتياطية</h3><div class="card">${rows(d.backups,r=>`<div class="toolsrow"><span>${safe(r.status)} · ${safe(r.created_at)}</span><small>${safe(r.detail||'')}</small></div>`,'لا توجد عمليات مسجلة')}<button class="btn" id="opsBackup">تسجيل فحص النسخ الاحتياطية</button><p class="sub">إنشاء النسخة وجدولتها والتنبيه عند الفشل يجب تشغيلها عبر Edge Function / مزود النسخ.</p></div>
-      <h3>مركز الطوارئ</h3><div class="card">${rows(d.services,r=>`<div class="toolsrow"><span style="flex:1">${safe(r.name)}</span><button class="btn sm ${r.enabled===false?'primary':'danger'}" data-service="${safe(r.key)}" data-enabled="${r.enabled===false?'false':'true'}">${r.enabled===false?'تفعيل':'تعطيل'}</button></div>`,'لا توجد خدمات')}</div>`;
-      const act=async(action,payload)=>{try{await admRpc('admin_control_action',{p_action:action,p_payload:payload||{}});msg('تم الحفظ');await show()}catch(e){msg(e.status===403?'صلاحيتك لا تسمح بهذه العملية':'تعذر التنفيذ؛ تحقق من SQL والصلاحيات')}};
-      $('#opsRoleSave',P).onclick=()=>{const email=$('#opsEmail',P).value.trim(),role=$('#opsRole',P).value;if(!email)return msg('أدخل الإيميل');if(!confirm('تأكيد تعديل صلاحية هذا الحساب؟'))return;act('set_role',{email,role,permissions:{manage_settings:$('#opSet',P).checked,manage_services:$('#opSvc',P).checked,manage_releases:$('#opRel',P).checked,manage_backups:$('#opBak',P).checked,manage_roles:$('#opRoles',P).checked}})};
-      body.querySelectorAll('[data-role-email]').forEach(b=>b.onclick=()=>{$('#opsEmail',P).value=b.dataset.roleEmail;$('#opsRole',P).value=b.dataset.role});
-      $('#opsRelease',P).onclick=()=>{const version=$('#opsVersion',P).value.trim(),url=$('#opsUrl',P).value.trim(),whats_new=$('#opsWhatsNew',P).value.trim(),placement=$('#opsPlacement',P).value;if(!version||!url||!/^https:\/\//i.test(url)||!whats_new)return msg('أدخل رقم الإصدار والرابط وتفاصيل الجديد');act('create_release',{version,url,whats_new,placement})};
-      $('#opsBackup',P).onclick=()=>act('backup_check_requested',{});
-      body.querySelectorAll('[data-service]').forEach(b=>b.onclick=()=>{const enabled=b.dataset.enabled==='true';if(enabled&&!confirm('تعطيل الخدمة فوراً؟'))return;act('set_service',{key:b.dataset.service,enabled:!enabled})});
+    }else if(ADM_NEW.includes(A.tab)){
+      body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
+      await admNewTab(A.tab,P,body,msg,show);
     }else{
       body.innerHTML='<p class="sub" style="margin-top:14px">جاري التحميل…</p>';
       let c={};
@@ -3171,8 +3110,120 @@ async function adminPanel(keepTab){
   };
   await show();
   P.scrollTop=sc;
+  const alertCheck=async()=>{
+    const a=$('#admAlert',P);if(!a||!document.body.contains(P))return;const parts=[];
+    if(can('backups')){try{const d=await admRpc('admin_bk_summary');
+      if(d.fail_24h>0)parts.push('⚠️ فشل '+nf(d.fail_24h)+' نسخة احتياطية آخر 24 ساعة');
+      if(d.db_fail>0)parts.push('⚠️ سجّلت فشل نسخة قاعدة بيانات هذا الأسبوع');
+      if(d.last_db&&Date.now()-new Date(d.last_db)>7*864e5)parts.push('⚠️ آخر نسخة قاعدة بيانات سجّلتها قبل أكثر من أسبوع')}catch{}}
+    await remoteRefresh(true);const off=Object.entries(REMOTE.sw||{}).filter(([k,v])=>v&&v.off).map(([k])=>EM_SW[k]||k);
+    if(off.length)parts.push('🚨 موقوف الآن: '+off.join('، '));
+    a.innerHTML=parts.map(esc).join('<br>');a.style.display=parts.length?'block':'none';
+  };
+  alertCheck();const ai=setInterval(()=>{if(!document.body.contains(P))clearInterval(ai);else alertCheck()},120000);
   return'ok';
 }
+//#V2-START
+const ADM_TABS=[['ov','نظرة عامة','view'],['act','النشاط','view'],['us','المستخدمون','users'],['cr','الرصيد','credits'],['cost','التكاليف','cost'],['mon','الحالة','monitor'],['vis','الزوار','view'],['rep','البلاغات','reports'],['rc','إعدادات التطبيق','config'],['ver','الإصدارات','versions'],['bk','النسخ','backups'],['em','🚨 طوارئ','emergency'],['tools','أدوات','tools'],['rl','الصلاحيات','roles']];
+const ADM_NEW=['cost','mon','rc','ver','bk','em','rl'];
+const EM_SW={ai_text:'كل الذكاء الاصطناعي',ai_image:'توليد الصور',ai_search:'البحث بالإنترنت',backup:'النسخ السحابي',login:'تسجيل الدخول',tracking:'تتبع الزيارات'};
+const ADM_SVC={ai_text:'نص',ai_image:'صور',ai_search:'بحث'};
+const ADM_PERMS={view:'النظرة والنشاط والزوار',users:'المستخدمون',credits:'الرصيد',reports:'البلاغات',tools:'الأدوات',cost:'التكاليف',monitor:'الحالة',config:'إعدادات التطبيق',versions:'الإصدارات',backups:'النسخ',emergency:'الطوارئ'};
+const ADM_ROLES={super_admin:'سوبر أدمن',admin:'أدمن',manager:'مدير',assistant:'مساعد'};
+const usd=x=>'$'+Number(x||0).toFixed(Math.abs(Number(x))<1?4:2);
+const mb=b=>(Number(b||0)/1048576).toFixed(1)+' ميقا';
+async function admNewTab(tab,P,body,msg,show){
+  const alive=()=>A.tab===tab&&document.body.contains(P);
+  const rpc=async(fn,b,ok)=>{try{await admRpc(fn,b);if(ok)msg(ok);return true}catch(e){msg(e&&e.status===403?'ما عندك صلاحية لهذي العملية':'ما تمت العملية');return false}};
+  try{
+    if(tab==='cost'){
+      const days=A.days||30,d=await admRpc('admin_cost',{p_days:days});if(!alive())return;
+      const T=d.total||{},U={};
+      (d.by_user||[]).forEach(r=>{const u=U[r.email]=U[r.email]||{email:r.email,cost:0,calls:0,s:{}};u.cost+=Number(r.cost);u.calls+=Number(r.calls);u.s[r.service]=(u.s[r.service]||0)+Number(r.cost)});
+      const users=Object.values(U).sort((a,b)=>b.cost-a.cost),svc=s=>ADM_SVC[s]||s;
+      const pr=(m,i,o,nw)=>`<div class="toolsrow" data-pr style="margin:6px 0">${nw?'<input data-m placeholder="نموذج جديد" dir="ltr" style="flex:1;min-width:0">':`<b dir="ltr" data-m="${esc(m)}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12.5px">${esc(m)}</b>`}<input data-i type="number" step="any" value="${esc(String(i))}" placeholder="دخل" style="width:70px"><input data-o type="number" step="any" value="${esc(String(o))}" placeholder="خرج" style="width:70px"><button class="btn sm" data-ps>حفظ</button></div>`;
+      body.innerHTML=`<div class="toolsrow" style="margin-top:14px"><select id="cDays">${[7,30,90].map(n=>`<option value="${n}" ${n===days?'selected':''}>آخر ${n} يوم</option>`).join('')}</select></div>
+      <div class="statgrid"><div class="stat"><b dir="ltr">${usd(T.cost)}</b><small>التكلفة التقديرية</small></div>${admSt(T.calls,'طلب')}${admSt(Number(T.in||0)+Number(T.out||0),'توكن')}</div>
+      <h3>حسب الخدمة</h3><div class="card">${admBars(d.by_service||[],r=>svc(r.service),r=>r.cost,r=>usd(r.cost)+' · '+nf(r.calls),60)}</div>
+      <h3>حسب اليوم</h3><div class="card">${admBars(d.by_day||[],r=>String(r.day).slice(5),r=>r.cost,r=>usd(r.cost),44)}</div>
+      <h3>حسب المستخدم</h3>${users.map(u=>`<div class="card" style="margin:8px 0;padding:12px"><div style="display:flex;justify-content:space-between;gap:8px"><bdi dir="ltr" style="overflow:hidden;text-overflow:ellipsis">${esc(u.email)}</bdi><b dir="ltr">${usd(u.cost)}</b></div><div class="sub" style="margin:4px 0 0;font-size:12.5px">${nf(u.calls)} طلب · ${Object.entries(u.s).map(([k,v])=>svc(k)+' '+usd(v)).join(' · ')}</div></div>`).join('')||'<p class="sub">ما فيه بيانات للحين.</p>'}
+      <h3>أسعار النماذج (لكل مليون توكن، بالدولار)</h3><p class="sub">أرقام تقديرية، عدّلها حسب فاتورة Google. «*» = أي نموذج غير مذكور.</p>${(d.prices||[]).map(p=>pr(p.model,p.in_per_m,p.out_per_m)).join('')}${pr('','','',1)}`;
+      $('#cDays',P).onchange=e=>{A.days=Number(e.target.value);show()};
+      body.querySelectorAll('[data-ps]').forEach(b=>b.onclick=async()=>{const r=b.closest('[data-pr]'),m=(r.querySelector('input[data-m]')?.value||r.querySelector('b[data-m]')?.dataset.m||'').trim(),i=Number(r.querySelector('[data-i]').value),o=Number(r.querySelector('[data-o]').value);if(!m||!(i>=0)||!(o>=0))return msg('اكتب الاسم وأرقام صحيحة');if(await rpc('admin_price_set',{p_model:m,p_in:i,p_out:o},'انحفظ السعر'))show()});
+    }else if(tab==='mon'){
+      const ms=()=>performance.now(),to=()=>AbortSignal.timeout?{signal:AbortSignal.timeout(8000)}:{};
+      const chk=async(name,url,o,okf)=>{const s=ms();try{const r=await fetch(url,{cache:'no-store',...to(),...(o||{})});let j=null;if(okf&&okf.json)j=await r.json().catch(()=>null);return{name,ms:Math.round(ms()-s),ok:okf?okf.ok(r,j):r.ok,j}}catch{return{name,ms:Math.round(ms()-s),ok:false}}};
+      const H={headers:{apikey:SUPA_KEY}};
+      const [h,...rs]=await Promise.all([admRpc('admin_health').catch(()=>null),
+        chk('Supabase · قاعدة البيانات',SUPA+'/rest/v1/app_remote?select=key&limit=1',H),
+        chk('Supabase · الدخول (Auth)',SUPA+'/auth/v1/health',H),
+        chk('Cloudflare · موقع التطبيق',location.pathname,{method:'HEAD'}),
+        chk('Cloudflare · بروكسي Gemini',PROXY+'/me',null,{ok:r=>r.status>0&&r.status<500}),
+        chk('Cloudflare · حالة الشبكة','https://www.cloudflarestatus.com/api/v2/status.json',null,{json:1,ok:(r,j)=>r.ok&&j?.status?.indicator==='none'}),
+        chk('Google Gemini API',API,null,{ok:r=>r.status>0&&r.status<500}),
+        chk('Open-Meteo (الطقس)','https://api.open-meteo.com/v1/forecast?latitude=24.7&longitude=46.7&current=temperature_2m')]);
+      if(!alive())return;
+      const cf=rs[4];if(cf.j?.status?.description)cf.name+=': '+cf.j.status.description;
+      body.innerHTML=`<div class="acts" style="margin-top:14px"><button class="btn sm" id="monR">إعادة الفحص</button></div><h3>الخدمات</h3>${rs.map(r=>`<div class="card" style="margin:8px 0;padding:12px;display:flex;justify-content:space-between;gap:10px"><span>${r.ok?(r.ms>2500?'🟡':'🟢'):'🔴'} ${esc(r.name)}</span><span dir="ltr" class="sub" style="margin:0">${r.ms} ms</span></div>`).join('')}
+      <h3>قاعدة البيانات والاستخدام</h3>${h?`<div class="statgrid">${admSt(Math.round(h.db_bytes/1048576),'ميقا حجم القاعدة')}${admSt(h.users,'حسابات')}${admSt(h.ai_1h,'طلبات ذكاء (ساعة)')}${admSt(h.ai_24h,'طلبات ذكاء (24 ساعة)')}${admSt(h.err_1h,'أخطاء تطبيق (ساعة)')}${admSt(h.err_24h,'أخطاء تطبيق (24 ساعة)')}${admSt(h.bk_fail_24h,'نسخ فاشلة (24 ساعة)')}</div>`:'<p class="sub">ما قدرت أجيب أرقام القاعدة، شغّل dev_panel.sql.</p>'}`;
+      $('#monR',P).onclick=()=>show();
+    }else if(tab==='rc'){
+      await remoteRefresh(true);if(!alive())return;
+      const {textModel='',imageModel='',maxRetries='',...extra}=REMOTE.cfg||{};
+      body.innerHTML=`<h3 style="margin-top:14px">إعدادات التطبيق عن بُعد</h3><p class="sub">تنطبق على المستخدمين خلال دقيقة تقريباً بدون تحديث الملف. القيم عامة، لا تحط فيها مفاتيح سرية.</p><div class="card"><label class="lbl" style="margin-top:0">نموذج النص (فاضي = الافتراضي)</label><input id="rcT" dir="ltr" value="${esc(textModel)}" placeholder="${esc(DEF.textModel)}" style="width:100%"><label class="lbl">نموذج الصور</label><input id="rcI" dir="ltr" value="${esc(imageModel)}" placeholder="${esc(DEF.imageModel)}" style="width:100%"><label class="lbl">أقصى محاولات لطلب الذكاء (1 إلى 4)</label><input id="rcR" type="number" min="1" max="4" value="${esc(String(maxRetries))}" placeholder="4" style="width:100%"><label class="lbl">إعدادات إضافية (JSON، تُقرأ من REMOTE.cfg)</label><textarea id="rcX" dir="ltr" rows="4" style="width:100%">${Object.keys(extra).length?esc(JSON.stringify(extra,null,1)):''}</textarea><div class="acts" style="margin-top:10px"><button class="btn primary" id="rcS" style="margin:0;flex:1">حفظ</button><button class="btn" id="rcTest">اختبار نموذج النص</button></div></div>`;
+      $('#rcS',P).onclick=async()=>{
+        let o={};const x=$('#rcX',P).value.trim();
+        if(x){try{o=JSON.parse(x);if(!o||typeof o!=='object'||Array.isArray(o))throw 0}catch{return msg('الـ JSON غير صحيح (لازم كائن { })')}}
+        const t=$('#rcT',P).value.trim(),i=$('#rcI',P).value.trim(),r=Number($('#rcR',P).value);
+        delete o.textModel;delete o.imageModel;delete o.maxRetries;
+        if(t)o.textModel=t;if(i)o.imageModel=i;if(r>=1&&r<=4)o.maxRetries=Math.round(r);
+        if(await rpc('admin_remote_set',{p_key:'config',p_value:o},'انحفظت الإعدادات')){REMOTE.cfg=o;try{localStorage.setItem('remoteCache',JSON.stringify(REMOTE))}catch{}}
+      };
+      $('#rcTest',P).onclick=async e=>{const b=e.currentTarget;b.disabled=true;try{await gemini($('#rcT',P).value.trim()||cfg.textModel,{contents:[{role:'user',parts:[{text:'ok'}]}]});msg('النموذج شغّال ✓')}catch(er){msg(er.message||'فشل الاختبار')}b.disabled=false};
+    }else if(tab==='ver'){
+      const d=await admRpc('admin_versions');if(!alive())return;
+      const pcts=[0,5,10,25,50,75,100],sel=(v,id)=>`<select ${id}>${pcts.map(n=>`<option value="${n}" ${n===Number(v)?'selected':''}>${n}٪</option>`).join('')}</select>`;
+      body.innerHTML=`<h3 style="margin-top:14px">إصدار جديد</h3><p class="sub">نسخة هذا الملف: <b dir="ltr">${esc(APP_VER)}</b>. ارفع الملف الجديد أول، بعدها انشر الإصدار وزِد النسبة تدريجياً. «الحد الأدنى» يجبر اللي أقل منه على التحديث.</p><div class="card"><label class="lbl" style="margin-top:0">رقم الإصدار</label><input id="vV" dir="ltr" value="${esc(APP_VER)}" style="width:100%"><label class="lbl">ملاحظات (تظهر للمستخدم)</label><textarea id="vN" maxlength="200" rows="2" style="width:100%"></textarea><label class="lbl">حد أدنى إجباري (اختياري)</label><input id="vM" dir="ltr" placeholder="مثال: 2.2" style="width:100%"><label class="lbl">نسبة المستخدمين</label>${sel(10,'id="vP"')}<button class="btn primary" id="vAdd" style="margin-top:10px">نشر</button></div><h3>الإصدارات</h3>${d.map((v,i)=>`<div class="card" data-vid="${Number(v.id)}" style="margin:8px 0;padding:12px"><b dir="ltr">${esc(v.version)}</b> ${i===0&&v.published?'· الحالي':''}${v.published?'':' · موقوف'}<div class="sub" style="margin:4px 0;font-size:12.5px">${admTime(v.created_at)}${v.notes?' · '+esc(v.notes):''}</div><div class="toolsrow" style="margin-top:6px">${sel(v.rollout_pct,'data-pct')}<input data-min dir="ltr" placeholder="حد أدنى" value="${esc(v.min_version||'')}" style="width:90px"><label style="font-size:12.5px"><input type="checkbox" data-pub ${v.published?'checked':''}> منشور</label></div><div class="acts" style="margin-top:8px"><button class="btn sm" data-vs>حفظ</button><button class="btn sm danger" data-vd>حذف</button></div></div>`).join('')||'<p class="sub">ما فيه إصدارات.</p>'}`;
+      $('#vAdd',P).onclick=async()=>{const v=$('#vV',P).value.trim();if(!v)return msg('اكتب رقم الإصدار');if(await rpc('admin_version_save',{p_version:v,p_notes:$('#vN',P).value.trim(),p_min:$('#vM',P).value.trim(),p_pct:Number($('#vP',P).value)},'تم النشر'))show()};
+      body.querySelectorAll('[data-vid]').forEach(c=>{const id=Number(c.dataset.vid);
+        c.querySelector('[data-vs]').onclick=async()=>{if(await rpc('admin_version_set',{p_id:id,p_pct:Number(c.querySelector('[data-pct]').value),p_pub:c.querySelector('[data-pub]').checked,p_min:c.querySelector('[data-min]').value.trim()},'انحفظ'))show()};
+        c.querySelector('[data-vd]').onclick=async()=>{if(confirm('تحذف هذا الإصدار؟')&&await rpc('admin_version_del',{p_id:id},'انحذف'))show()};
+      });
+    }else if(tab==='bk'){
+      const d=await admRpc('admin_bk_summary');if(!alive())return;
+      body.innerHTML=`<div class="statgrid" style="margin-top:14px">${admSt(d.count,'نسخ سحابية')}<div class="stat"><b>${(d.bytes/1048576).toFixed(1)}</b><small>ميقا مستخدمة</small></div>${admSt(d.ok_24h,'ناجحة (24 ساعة)')}<div class="stat"><b style="color:${d.fail_24h>0?'var(--red)':'inherit'}">${nf(d.fail_24h)}</b><small>فاشلة (24 ساعة)</small></div></div>
+      <div class="card" style="font-size:13.5px;line-height:2"><div>آخر نسخة سحابية ناجحة: <b>${d.last_ok?admTime(d.last_ok):'—'}</b></div><div>آخر نسخة قاعدة بيانات سجّلتها: <b>${d.last_db?admTime(d.last_db):'—'}</b></div></div>
+      <h3>نسخة قاعدة البيانات</h3><p class="sub">سجّل هنا كل ما تاخذ نسخة من Supabase، وأنبّهك لو عدّى أسبوع بدون نسخة.</p><div class="acts"><button class="btn sm" id="bkOk">سجّلت نسخة ✓</button><button class="btn sm danger" id="bkNo">فشلت النسخة</button></div>
+      <h3>الأكبر حجماً</h3>${(d.biggest||[]).map(b=>`<div class="card" style="margin:8px 0;padding:12px;display:flex;justify-content:space-between;gap:8px"><bdi dir="ltr" style="overflow:hidden;text-overflow:ellipsis">${esc(b.email||'—')}</bdi><span class="sub" style="margin:0">${mb(b.bytes)}</span></div>`).join('')||'<p class="sub">ما فيه نسخ.</p>'}
+      <h3>آخر العمليات</h3>${(d.events||[]).map(e=>`<div class="card" style="margin:8px 0;padding:12px;font-size:13px">${e.ok?'🟢':'🔴'} ${admTime(e.at)} · ${e.kind==='db'?'قاعدة بيانات':esc(e.email||'حساب محذوف')}${e.bytes?' · '+mb(e.bytes):''}${e.err?' · '+esc(e.err):''}</div>`).join('')||'<p class="sub">ما فيه عمليات مسجّلة.</p>'}`;
+      $('#bkOk',P).onclick=async()=>{if(await rpc('admin_bk_mark',{p_ok:true,p_note:''},'تم التسجيل'))show()};
+      $('#bkNo',P).onclick=async()=>{const n=prompt('وش صار؟ (اختياري)')??null;if(n===null)return;if(await rpc('admin_bk_mark',{p_ok:false,p_note:n},'تم التسجيل'))show()};
+    }else if(tab==='em'){
+      await remoteRefresh(true);if(!alive())return;const S0=REMOTE.sw||{};
+      body.innerHTML=`<h3 style="margin-top:14px;color:var(--red)">🚨 مركز الطوارئ</h3><p class="sub">أوقف أي خدمة فوراً؛ المستخدمون يشوفون رسالتك بدلها، ويتطبّق خلال دقيقة تقريباً.</p>${Object.entries(EM_SW).map(([k,l])=>{const s=S0[k]||{};return `<div class="card" data-sw="${k}" style="margin:8px 0;padding:12px"><label style="display:flex;gap:10px;align-items:center;font-weight:700"><input type="checkbox" data-off ${s.off?'checked':''}> ${s.off?'🔴':'🟢'} ${l}</label><input data-msg maxlength="140" placeholder="رسالة للمستخدم (اختياري)" value="${esc(s.msg||'')}" style="width:100%;margin-top:8px"></div>`}).join('')}<div class="acts" style="margin-top:12px"><button class="btn primary" id="emS" style="margin:0;flex:1">حفظ</button><button class="btn danger" id="emAll">إيقاف الكل</button><button class="btn" id="emNone">تشغيل الكل</button></div><p class="sub" style="font-size:12px">الإيقاف يُطبَّق من التطبيق. لإيقاف إجباري من الخادم خلّ البروكسي يقرأ الصف switches من جدول app_remote.</p>`;
+      const save=async(all)=>{
+        const o={},names=[];
+        body.querySelectorAll('[data-sw]').forEach(c=>{const k=c.dataset.sw,off=all===undefined?c.querySelector('[data-off]').checked:all,m=c.querySelector('[data-msg]').value.trim();if(off){o[k]={off:true,msg:m};names.push(EM_SW[k])}});
+        if(names.length&&!confirm('تأكيد إيقاف: '+names.join('، ')))return;
+        if(await rpc('admin_remote_set',{p_key:'switches',p_value:o},names.length?'تم الإيقاف':'تم تشغيل الكل')){REMOTE.sw=o;try{localStorage.setItem('remoteCache',JSON.stringify(REMOTE))}catch{}show()}
+      };
+      $('#emS',P).onclick=()=>save();$('#emAll',P).onclick=()=>save(true);$('#emNone',P).onclick=()=>save(false);
+    }else if(tab==='rl'){
+      const d=await admRpc('admin_roles_list');if(!alive())return;
+      const PK=Object.keys(ADM_PERMS),boxes=eff=>PK.map(k=>`<label style="display:inline-flex;gap:4px;margin:3px 10px 3px 0;font-size:12.5px"><input type="checkbox" data-p="${k}" ${eff.includes(k)?'checked':''}>${ADM_PERMS[k]}</label>`).join('');
+      const rsel=v=>`<select data-role>${Object.entries(ADM_ROLES).map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('')}</select>`;
+      const got=c=>[...c.querySelectorAll('[data-p]')].filter(x=>x.checked).map(x=>x.dataset.p);
+      body.innerHTML=`<h3 style="margin-top:14px">إضافة صلاحية</h3><div class="card" id="rlNew"><input id="rlE" type="email" dir="ltr" placeholder="إيميل حساب Google" style="width:100%">${rsel('assistant')}<div style="margin-top:8px">${boxes(d.defaults.assistant||[])}</div><button class="btn primary" id="rlAdd" style="margin-top:10px">إضافة</button></div><h3>الحسابات</h3>${d.roles.map(r=>r.role==='owner'?`<div class="card" style="margin:8px 0;padding:12px"><bdi dir="ltr">${esc(r.email)}</bdi> · <b>مالك</b></div>`:`<div class="card" data-em="${esc(r.email)}" style="margin:8px 0;padding:12px"><bdi dir="ltr" style="display:block;margin-bottom:6px">${esc(r.email)}</bdi>${rsel(r.role)}<div style="margin-top:8px">${boxes(r.eff||[])}</div><div class="acts" style="margin-top:8px"><button class="btn sm" data-rs>حفظ</button><button class="btn sm danger" data-rd>إزالة</button></div></div>`).join('')}<h3>سجل العمليات</h3>${d.audit.map(a=>`<div class="card" style="margin:6px 0;padding:10px;font-size:12px;line-height:1.7">${admTime(a.at)} · <bdi dir="ltr">${esc(a.email||'')}</bdi> · ${esc(a.action)}<div class="sub" dir="ltr" style="margin:2px 0 0;font-size:11.5px;word-break:break-all">${esc(JSON.stringify(a.detail||{}).slice(0,160))}</div></div>`).join('')||'<p class="sub">فاضي.</p>'}`;
+      const nw=$('#rlNew',P);nw.querySelector('[data-role]').onchange=e=>{const df=d.defaults[e.target.value]||[];nw.querySelectorAll('[data-p]').forEach(x=>x.checked=df.includes(x.dataset.p))};
+      $('#rlAdd',P).onclick=async()=>{const e=$('#rlE',P).value.trim();if(!e)return msg('اكتب الإيميل');if(await rpc('admin_role_set',{p_email:e,p_role:nw.querySelector('[data-role]').value,p_perms:got(nw)},'تمت الإضافة'))show()};
+      body.querySelectorAll('[data-em]').forEach(c=>{const em=c.dataset.em;
+        c.querySelector('[data-rs]').onclick=async()=>{if(await rpc('admin_role_set',{p_email:em,p_role:c.querySelector('[data-role]').value,p_perms:got(c)},'انحفظت'))show()};
+        c.querySelector('[data-rd]').onclick=async()=>{if(confirm('تزيل صلاحيات '+em+'؟')&&await rpc('admin_role_del',{p_email:em},'تمت الإزالة'))show()};
+      });
+    }
+  }catch(e){if(alive()){body.innerHTML='';msg(e&&e.status===403?'ما عندك صلاحية لهذا القسم':'ما قدرت أجيب البيانات، تأكد إنك شغّلت dev_panel.sql')}}
+}
+//#V2-END
 
 // ====== شاشة الدخول بحساب Google (كاملة) ======
 function loginScreen(){
@@ -3224,68 +3275,20 @@ function exportAll(){
   const blob=new Blob([JSON.stringify({v:2,items:S.items.map(({thumb,...r})=>r),outfits:S.outfits.filter(o=>o.image),extra,settings:Object.fromEntries(SAFE.map(k=>[k,cfg[k]]))})],{type:'application/json'});
   const name='wardrobe-backup-'+ymd()+'.json',file=new File([blob],name,{type:'application/json'});
   if(navigator.canShare?.({files:[file]})){navigator.share({files:[file]}).catch(()=>{});return}
-  const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.rel='noopener';a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
 async function importAll(file){
-  if(!file)return;
-  if(!Number.isFinite(file.size)||file.size>100*1024*1024)return toast('الملف كبير مرة',1);
+  if(!file)return;if(file.size>200e6)return toast('الملف كبير مرة',1);
   try{
     const d=JSON.parse(await file.text());
-    const plainObject=x=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
-    if(!plainObject(d)||!Array.isArray(d.items)||!Array.isArray(d.outfits)||d.items.length>20000||d.outfits.length>20000)throw new Error('صيغة النسخة غير صحيحة');
-    const okImg=u=>typeof u==='string'&&u.length<=30*1024*1024&&/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(u);
+    const okImg=u=>typeof u==='string'&&/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
     const okId=x=>typeof x==='string'&&/^[a-z0-9]{4,40}$/i.test(x);
-    const safeItems=[],safeOutfits=[];
-    for(const raw of d.items){
-      if(!plainObject(raw)||!okId(raw.id)||!okImg(raw.image)||!CATS.includes(raw.category))continue;
-      const i={...raw};
-      i.name=String(i.name||'قطعة').slice(0,160);
-      i.colors=Array.isArray(i.colors)?i.colors.slice(0,20).map(x=>String(x).slice(0,50)):[];
-      if(i.details!==undefined)i.details=String(i.details).slice(0,2000);
-      if(i.pattern!==undefined)i.pattern=String(i.pattern).slice(0,100);
-      if(i.season!==undefined)i.season=String(i.season).slice(0,40);
-      delete i.thumb;safeItems.push(i);
-    }
-    for(const raw of d.outfits){
-      if(!plainObject(raw)||!okId(raw.id)||!Array.isArray(raw.item_ids)||raw.item_ids.length>100)continue;
-      if(raw.image!==undefined&&raw.image!==''&&!okImg(raw.image))continue;
-      const o={...raw};
-      o.title=String(o.title||'إطلالة').slice(0,160);
-      o.item_ids=o.item_ids.filter(okId);
-      if(o.reasoning!==undefined)o.reasoning=String(o.reasoning).slice(0,4000);
-      safeOutfits.push(o);
-    }
-    if(safeItems.length+safeOutfits.length===0&&((d.items.length+d.outfits.length)>0))throw new Error('لم نجد سجلات صالحة في النسخة');
-    // Prepare extra/settings before writing any wardrobe records.
-    let nextExtra=null,nextCfg=null;
-    if(plainObject(d.extra)){
-      nextExtra={...extra};
-      for(const k of ['plans','shopping','wearLog','ratings','careNotes','unusedDays','taste']){
-        if(!(k in d.extra))continue;
-        const v=d.extra[k];
-        if(Array.isArray(extra[k])&&Array.isArray(v))nextExtra[k]=v.slice(0,20000);
-        else if(plainObject(extra[k])&&plainObject(v))nextExtra[k]=v;
-        else if(typeof extra[k]==='number'&&Number.isFinite(Number(v)))nextExtra[k]=Number(v);
-      }
-      if(okImg(d.extra.userPhoto))nextExtra.userPhoto=d.extra.userPhoto;
-    }
-    if(plainObject(d.settings)){
-      nextCfg={...cfg};
-      for(const k of SAFE){const v=d.settings[k];if(typeof v!==typeof DEF[k])continue;if(typeof v==='string'&&v.length>500)continue;if(ENUM[k]&&!ENUM[k].includes(v))continue;if(k==='pal'&&!PAL[v])continue;if(k==='accent'&&v&&!/^#[0-9a-f]{6}$/i.test(v))continue;nextCfg[k]=v}
-    }
-    // One IndexedDB transaction prevents a partially imported wardrobe.
-    const db=await getDb();
-    await new Promise((ok,no)=>{
-      const t=db.transaction(['items','outfits'],'readwrite');
-      for(const i of safeItems)t.objectStore('items').put(i);
-      for(const o of safeOutfits)t.objectStore('outfits').put(o);
-      t.oncomplete=ok;t.onerror=()=>no(t.error||new Error('تعذّر استيراد البيانات'));t.onabort=()=>no(t.error||new Error('تم إلغاء الاستيراد'));
-    });
-    if(nextExtra){Object.keys(extra).forEach(k=>delete extra[k]);Object.assign(extra,nextExtra);saveExtra()}
-    if(nextCfg){Object.assign(cfg,nextCfg);saveCfg();applyTheme()}
-    S.items=(await dbAll('items')).sort(byTime);S.outfits=await dbAll('outfits');
-    toast('تم، رجّعت كل بياناتك');render();backfillThumbs();
-  }catch(e){console.warn('Backup import rejected',e);toast('الملف مو صالح أو تعذّر استيراده. تحقق من النسخة وحجمها ثم حاول مجدداً.',1)}
+    for(const i of d.items||[])if(okId(i.id)&&okImg(i.image)&&CATS.includes(i.category)){i.colors=Array.isArray(i.colors)?i.colors.map(String):[];delete i.thumb;await dbPut('items',i)}
+    for(const o of d.outfits||[])if(okId(o.id)&&(!o.image||okImg(o.image))&&Array.isArray(o.item_ids))await dbPut('outfits',o);
+    if(d.extra&&typeof d.extra==='object'){for(const k of ['plans','shopping','wearLog','ratings','careNotes','unusedDays','taste'])if(k in d.extra&&Array.isArray(d.extra[k])===Array.isArray(extra[k])&&typeof d.extra[k]===typeof extra[k])extra[k]=d.extra[k];if(okImg(d.extra.userPhoto))extra.userPhoto=d.extra.userPhoto;saveExtra()}
+    if(d.settings&&typeof d.settings==='object'){for(const k of SAFE){const v=d.settings[k];if(typeof v!==typeof DEF[k])continue;if(typeof v==='string'&&v.length>500)continue;if(ENUM[k]&&!ENUM[k].includes(v))continue;if(k==='pal'&&!PAL[v])continue;if(k==='accent'&&v&&!/^#[0-9a-f]{6}$/i.test(v))continue;cfg[k]=v}saveCfg();applyTheme()}
+    S.items=(await dbAll('items')).sort(byTime);S.outfits=await dbAll('outfits');toast('تم، رجّعت كل بياناتك');render();backfillThumbs();
+  }catch(e){toast('الملف مو صالح: '+e.message,1)}
 }
 
 // ====== أيقونة التطبيق ======
@@ -3628,7 +3631,7 @@ let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hid
   S.tab='home';render({animateTab:true});backfillThumbs();if(!cfg.agreed)welcome();else if(PROXY&&!session&&!cfg.loginSkipped)loginScreen();storageCheck();
   if(authError)toast(authError,1);
   if(justSignedIn){toast('تم تسجيل الدخول ✓');track('login')}
-  trackVisit();loadConfig();loadLatestRelease();
+  trackVisit();loadConfig();
   {let want=false;try{want=localStorage.getItem('admIntent')==='1';localStorage.removeItem('admIntent')}catch{}if(want&&session)adminOpen()}
   checkReminder();setInterval(checkReminder,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminder()});
   refreshAppIcon();
@@ -3653,68 +3656,10 @@ let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hid
 
 // ====== ميزات منسّقي الإضافية ======
 async function backupKey(password,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-const bytesToB64=a=>{const u=new Uint8Array(a);let binary='';for(let i=0;i<u.length;i+=0x8000)binary+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(binary)};
-const b64ToBytes=a=>{if(typeof a!=='string'||a.length>140000000||!/^[A-Za-z0-9+/]*={0,2}$/.test(a))throw new Error('Invalid backup encoding');const raw=atob(a);return Uint8Array.from(raw,c=>c.charCodeAt(0))};
-async function secureExport(){
-  const password=prompt('اختر كلمة مرور للنسخة الاحتياطية (8 أحرف على الأقل):');
-  if(password===null)return;
-  if(password.length<8)return toast('كلمة المرور يجب أن تكون 8 أحرف على الأقل',1);
-  if(password.length>1024)return toast('كلمة المرور طويلة جداً',1);
-  try{
-    const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-    const key=await backupKey(password,salt);
-    const cfgCopy=lsGet('cfg');delete cfgCopy.key;
-    const payload={version:1,items:await dbAll('items'),outfits:await dbAll('outfits'),extra:lsGet('stylist_extra_v1'),cfg:cfgCopy};
-    const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(payload)));
-    const blob=new Blob([JSON.stringify({format:'munasqi-encrypted-v1',salt:bytesToB64(salt),iv:bytesToB64(iv),data:bytesToB64(encrypted)})],{type:'application/json'});
-    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='munasqi-backup.munasqi';a.rel='noopener';a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),4000);
-    cfg.lastBackupAt=Date.now();saveCfg();toast('تم تصدير النسخة المشفّرة ✓');
-  }catch(e){console.error('Backup export failed',e);toast('تعذّر إنشاء النسخة الاحتياطية. تأكد من توفر مساحة كافية ثم حاول مجدداً.',1)}
-}
-async function secureImport(file){
-  const password=prompt('أدخل كلمة مرور النسخة الاحتياطية:');
-  if(password===null)return;
-  try{
-    if(typeof password!=='string'||password.length<8||password.length>1024)throw new Error('Invalid backup password');
-    if(!file||!Number.isFinite(file.size)||file.size>100*1024*1024)throw new Error('Backup file is too large');
-    const f=JSON.parse(await file.text());
-    if(!f||f.format!=='munasqi-encrypted-v1')throw new Error('Unsupported backup format');
-    const salt=b64ToBytes(f.salt),iv=b64ToBytes(f.iv),cipher=b64ToBytes(f.data);
-    if(salt.length!==16||iv.length!==12||cipher.length<16)throw new Error('Invalid backup metadata');
-    const key=await backupKey(password,salt);
-    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,cipher);
-    const d=JSON.parse(new TextDecoder().decode(plain));
-    const plainObject=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
-    if(!d||d.version!==1||!Array.isArray(d.items)||!Array.isArray(d.outfits)||
-       d.items.length>20000||d.outfits.length>20000||
-       !d.items.every(plainObject)||!d.outfits.every(plainObject)||
-       (d.extra!==undefined&&!plainObject(d.extra))||
-       (d.cfg!==undefined&&!plainObject(d.cfg))||
-       (d.extra!==undefined&&JSON.stringify(d.extra).length>20*1024*1024))throw new Error('Invalid backup structure');
-    const validId=x=>typeof x==='string'&&/^[a-z0-9]{4,40}$/i.test(x);
-    const validImage=x=>typeof x==='string'&&x.length<=30*1024*1024&&/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(x);
-    if(!d.items.every(x=>validId(x.id)&&CATS.includes(x.category)&&validImage(x.image))||
-       !d.outfits.every(x=>validId(x.id)&&Array.isArray(x.item_ids)&&x.item_ids.length<=100&&x.item_ids.every(validId)&&(x.image===undefined||x.image===''||validImage(x.image))))throw new Error('Invalid backup records');
-    if(!confirm('سيتم استبدال الخزانة والإطلالات الحالية بمحتوى النسخة. متابعة؟'))return;
-    const db=await getDb();
-    await new Promise((ok,no)=>{
-      const t=db.transaction(['items','outfits'],'readwrite');
-      t.objectStore('items').clear();t.objectStore('outfits').clear();
-      d.items.forEach(x=>t.objectStore('items').put(x));
-      d.outfits.forEach(x=>t.objectStore('outfits').put(x));
-      t.oncomplete=ok;t.onerror=()=>no(t.error||new Error('Import transaction failed'));t.onabort=()=>no(t.error||new Error('Import transaction aborted'));
-    });
-    if(d.extra){const allowed=['plans','shopping','daily','dailyDate','compare','wearLog','ratings','userPhoto','careNotes','unusedDays','taste','peopleWear','donateDays'];const current=lsGet('stylist_extra_v1');for(const k of allowed)if(Object.prototype.hasOwnProperty.call(d.extra,k)){const v=d.extra[k];if(JSON.stringify(v).length>5*1024*1024)continue;if(['plans','shopping','compare','wearLog','peopleWear'].includes(k)&&Array.isArray(v))current[k]=v.slice(0,20000);else if(['ratings','careNotes','taste'].includes(k)&&plainObject(v))current[k]=v;else if(['daily','dailyDate'].includes(k)&&typeof v==='string')current[k]=v.slice(0,4000);else if(['unusedDays','donateDays'].includes(k)&&Number.isFinite(Number(v)))current[k]=Number(v);else if(k==='userPhoto'&&validImage(v))current[k]=v}localStorage.setItem('stylist_extra_v1',JSON.stringify(current))}
-    if(d.cfg){
-      const c=lsGet('cfg');
-      for(const k of SAFE){const v=d.cfg[k];if(typeof v!==typeof DEF[k])continue;if(typeof v==='string'&&v.length>500)continue;if(ENUM[k]&&!ENUM[k].includes(v))continue;if(k==='pal'&&!PAL[v])continue;if(k==='accent'&&v&&!/^#[0-9a-f]{6}$/i.test(v))continue;c[k]=v}
-      delete c.key;
-      localStorage.setItem('cfg',JSON.stringify(c));
-    }
-    toast('تم استيراد النسخة ✓');location.reload();
-  }catch(e){console.warn('Backup import rejected',e);toast('تعذّر استيراد النسخة؛ تحقق من كلمة المرور وصحة الملف وحجمه.',1)}
-}
+const bytesToB64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
+const b64ToBytes=a=>Uint8Array.from(atob(a),c=>c.charCodeAt(0));
+async function secureExport(){const password=prompt('اختر كلمة مرور للنسخة الاحتياطية (8 أحرف على الأقل):');if(password===null)return;if(password.length<8)return toast('كلمة المرور يجب أن تكون 8 أحرف على الأقل',1);const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await backupKey(password,salt);const cfgCopy=lsGet('cfg');delete cfgCopy.key;const payload={version:1,items:await dbAll('items'),outfits:await dbAll('outfits'),extra:lsGet('stylist_extra_v1'),cfg:cfgCopy};const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(payload)));const blob=new Blob([JSON.stringify({format:'munasqi-encrypted-v1',salt:bytesToB64(salt),iv:bytesToB64(iv),data:bytesToB64(encrypted)})],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='munasqi-backup.munasqi';a.click();setTimeout(()=>URL.revokeObjectURL(url),1200);cfg.lastBackupAt=Date.now();saveCfg();toast('تم تصدير النسخة المشفّرة ✓')}
+async function secureImport(file){const password=prompt('أدخل كلمة مرور النسخة الاحتياطية:');if(password===null)return;try{const f=JSON.parse(await file.text());if(f.format!=='munasqi-encrypted-v1')throw 0;const key=await backupKey(password,b64ToBytes(f.salt));const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(f.iv)},key,b64ToBytes(f.data));const d=JSON.parse(new TextDecoder().decode(plain));if(!Array.isArray(d.items)||!Array.isArray(d.outfits))throw 0;if(!confirm('سيتم استبدال الخزانة والإطلالات الحالية بمحتوى النسخة. متابعة؟'))return;const db=await getDb();await new Promise((ok,no)=>{const t=db.transaction(['items','outfits'],'readwrite');t.objectStore('items').clear();t.objectStore('outfits').clear();d.items.forEach(x=>t.objectStore('items').put(x));d.outfits.forEach(x=>t.objectStore('outfits').put(x));t.oncomplete=ok;t.onerror=()=>no(t.error)});if(d.extra)localStorage.setItem('stylist_extra_v1',JSON.stringify(d.extra));if(d.cfg){const c=lsGet('cfg');Object.assign(c,d.cfg);localStorage.setItem('cfg',JSON.stringify(c))}toast('تم استيراد النسخة ✓');location.reload()}catch{toast('تعذّر فك النسخة؛ تحقق من كلمة المرور وصحة الملف.',1)}}
 function showCostRows(){const rows=S.items.filter(i=>Number(i.price)>0).map(i=>({i,c:Number(i.price)/Math.max(1,Number(i.worn)||0)})).sort((a,b)=>a.c-b.c);$('#costItemsCount').textContent=rows.length;$('#extraFeatureResults').innerHTML=rows.length?'<b>تكلفة الارتداء لكل قطعة</b>'+rows.map(({i,c})=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)"><span>${esc(i.name||'قطعة')} <small class="sub">(${Number(i.worn)||0} مرة)</small></span><b>${c.toFixed(2)} ${esc(cfg.currency||'ر.س')} / مرة</b></div>`).join(''):'<p class="sub">أضف سعر القطعة وسجّل مرات ارتدائها لتظهر التكلفة هنا.</p>'}
 function showDonationRows(){const days=Number(extra.donateDays)||180,cut=Date.now()-days*864e5;const rows=S.items.filter(i=>!i.donatedAt&&(i.lastWorn||i.created_at||Date.now())<cut);$('#donateItemsCount').textContent=rows.length;$('#extraFeatureResults').innerHTML=rows.length?`<b>قطع لم تُستخدم منذ ${days} يوماً أو أكثر</b>`+rows.map(i=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)"><span>${esc(i.name||'قطعة')}</span><button class="btn sm" data-donate-id="${esc(i.id)}">تم التبرع</button></div>`).join(''):'<p class="sub">ما فيه قطع قديمة حالياً. تُحسب المدة من آخر لبسة أو تاريخ إضافة القطعة.</p>'}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
