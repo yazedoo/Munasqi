@@ -3677,8 +3677,11 @@ let hiddenAt=0;document.addEventListener('visibilitychange',()=>{if(document.hid
 (async()=>{
   lockScreen();
   try{navigator.storage?.persist?.()}catch{}
-  try{S.items=(await dbAll('items')).sort(byTime);S.outfits=await dbAll('outfits')}
-  catch(e){toast('ما قدرنا نفتح التخزين: '+e.message,1)}
+  const load=(async()=>{S.items=(await dbAll('items')).sort(byTime);S.outfits=await dbAll('outfits')})()
+    .catch(e=>toast('ما قدرنا نفتح التخزين: '+e.message,1));
+  let late=false;
+  await Promise.race([load,new Promise(r=>setTimeout(()=>{late=true;r()},4000))]);
+  if(late){toast('خزانتك تأخرت بالتحميل، سكّر الموقع وافتحه مرة ثانية',1);load.then(()=>{render();backfillThumbs()})}
   S.tab='home';render({animateTab:true});backfillThumbs();if(!cfg.agreed)welcome();else if(PROXY&&!session&&!cfg.loginSkipped)loginScreen();storageCheck();
   if(authError)toast(authError,1);
   if(justSignedIn){toast('تم تسجيل الدخول ✓');track('login')}
