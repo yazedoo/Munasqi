@@ -1004,11 +1004,18 @@ function showBanned(){
     const t=$('#banText',B).value.trim(),out=$('#banMsg',B);
     if(!t){out.textContent='اكتب رسالتك أول';return}
     e.target.disabled=true;
+    // الطلبات معطّلة: أول 4 محاولات تظهر "ما انرسلت"، والخامسة تحذف الحساب
+    if(APPEALS_OFF){
+      let n=0;try{n=(+localStorage.getItem('apN:'+u.id)||0)+1;localStorage.setItem('apN:'+u.id,n)}catch{}
+      if(n>=5){try{await banRpc('ban_self_delete',{p_uid:u.id})}catch{}out.textContent='اترسلت. تم إيقاف حسابك نهائيًا';$('#banText',B).value='';return}
+      out.textContent='اترسلت. باقي لك '+(5-n)+' طلبات لإزالة الحظر قبل أن يتم إيقاف حسابك نهائيًا';$('#banText',B).value='';e.target.disabled=false;return;
+    }
     let ok=false;try{ok=await banRpc('submit_appeal',{p_uid:u.id,p_text:t})===true}catch{}
     if(ok)paintBan({status:'pending'});else{out.textContent='ما انرسلت، جرّب مرة ثانية';e.target.disabled=false}
   };
   $('#banRetry',B).onclick=()=>{try{localStorage.removeItem('banned')}catch{}setSession(null);signIn()};
 }
+const APPEALS_OFF=true; // خله false عشان ترجع طلبات فك الحظر تشتغل طبيعي
 async function banRpc(fn,body){
   const r=await fetch(SUPA+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok)throw{status:r.status};
@@ -3829,18 +3836,30 @@ document.addEventListener('click',e=>{if(!e.target.closest('[data-tkgo]'))return
 const tkTime=t=>new Date(t).toLocaleString('ar-SA',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
 function tkBubbles(msgs,adm){return msgs.map(m=>{const mine=adm?m.sender==='dev':m.sender==='user';return `<div class="tkb ${mine?'u':'d'}">${esc(m.body)}<small>${m.sender==='dev'?'المطوّر':'أنت'} · ${tkTime(m.created_at)}</small></div>`}).join('')}
 async function tkThread(box,id,adm,back){
-  box.innerHTML='<p class="sub">جاري التحميل…</p>';
-  let d;try{d=await tkRpc(adm?'admin_tk_msgs':'tk_msgs',{p_id:id})}catch{box.innerHTML='<div class="warn">ما قدرت أفتح المحادثة.</div>';return}
+  document.getElementById('tkChat')?.remove();
+  const O=document.createElement('div');O.id='tkChat';
+  O.style.cssText='position:fixed;inset:0;z-index:9998;background:var(--bg);color:var(--tx);display:flex;flex-direction:column';
+  O.innerHTML='<p class="sub" style="padding:16px">جاري التحميل…</p>';
+  document.body.appendChild(O);
+  const close=()=>{O.remove();back()};
+  let d;try{d=await tkRpc(adm?'admin_tk_msgs':'tk_msgs',{p_id:id})}catch{O.innerHTML='<div class="warn" style="margin:16px">ما قدرت أفتح المحادثة.</div><button class="btn sm" id="tkX" style="margin:0 16px">رجوع</button>';$('#tkX',O).onclick=close;return}
   if(!adm){tkPoll()}
-  const open=d.status==='open';
-  box.innerHTML=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><button class="btn sm" id="tkBack">رجوع</button><span class="sub" style="margin:0">${open?'🟢 مفتوحة':'⚪ مغلقة'}${adm?' · '+esc(d.email||''):''}</span>${adm&&open?'<button class="btn sm" id="tkClose" style="margin-inline-start:auto">إقفال التذكرة ✅</button>':''}</div>${adm&&d.info?`<p class="sub" style="font-size:12px;margin:0 0 8px">${esc(d.info)}</p>`:''}<div id="tkMsgs" style="display:flex;flex-direction:column;gap:8px">${tkBubbles(d.msgs,adm)}</div>${open?`<textarea id="tkIn" rows="3" maxlength="1000" placeholder="${adm?'اكتب ردك…':'اكتب رسالتك…'}" style="width:100%;box-sizing:border-box;margin-top:12px;font:inherit;font-size:16px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--tx)"></textarea><button class="btn primary" id="tkSend" style="width:100%;margin-top:8px">إرسال</button>`:'<p class="sub" style="margin-top:14px">التذكرة مغلقة. تقدر تفتح تذكرة جديدة من الصفحة السابقة.</p>'}`;
-  $('#tkBack',box).onclick=back;
-  const sc=()=>scrollTo(0,document.body.scrollHeight);
-  if($('#tkSend',box))$('#tkSend',box).onclick=async()=>{
-    const t=$('#tkIn',box).value.trim();if(!t)return;const b=$('#tkSend',box);b.disabled=true;
-    try{await tkRpc(adm?'admin_tk_reply':'tk_send',{p_id:id,p_text:t});await tkThread(box,id,adm,back);sc()}catch{toast('ما انرسلت، جرّب مرة ثانية',1);b.disabled=false}
+  const open=d.status==='open',who=adm?'المطوّر':'أنت';
+  O.innerHTML=`<div style="display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)"><button class="btn sm" id="tkBack">رجوع</button><span class="sub" style="margin:0">${open?'🟢 مفتوحة':'⚪ مغلقة'}${adm?' · '+esc(d.email||''):''}</span>${adm&&open?'<button class="btn sm" id="tkClose" style="margin-inline-start:auto">إقفال التذكرة ✅</button>':''}</div><div id="tkScroll" style="flex:1;overflow-y:auto;padding:12px 16px">${adm&&d.info?`<p class="sub" style="font-size:12px;margin:0 0 8px">${esc(d.info)}</p>`:''}<div id="tkMsgs" style="display:flex;flex-direction:column;gap:8px">${tkBubbles(d.msgs,adm)}</div></div>${open?`<div style="padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);display:flex;gap:8px;align-items:flex-end"><textarea id="tkIn" rows="2" maxlength="1000" placeholder="${adm?'اكتب ردك…':'اكتب رسالتك…'}" style="flex:1;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--tx);resize:none"></textarea><button class="btn primary" id="tkSend">إرسال</button></div>`:'<p class="sub" style="padding:12px 16px;margin:0;border-top:1px solid var(--line)">التذكرة مغلقة. تقدر تفتح تذكرة جديدة من الصفحة السابقة.</p>'}`;
+  $('#tkBack',O).onclick=close;
+  const sc=()=>{const m=$('#tkScroll',O);m.scrollTop=m.scrollHeight};sc();
+  const sb=$('#tkSend',O);
+  if(sb)sb.onclick=async()=>{
+    const inp=$('#tkIn',O),t=inp.value.trim();if(!t||sb.disabled)return;
+    sb.disabled=true;inp.value='';
+    const el=document.createElement('div');el.className='tkb u';el.style.opacity='.6';
+    el.innerHTML=esc(t)+`<small>${who} · جاري الإرسال…</small>`;
+    $('#tkMsgs',O).appendChild(el);sc();
+    try{await tkRpc(adm?'admin_tk_reply':'tk_send',{p_id:id,p_text:t});el.style.opacity='';el.querySelector('small').textContent=who+' · '+tkTime(new Date())}
+    catch{el.remove();inp.value=t;toast('ما انرسلت، جرّب مرة ثانية',1)}
+    sb.disabled=false;
   };
-  if($('#tkClose',box))$('#tkClose',box).onclick=async()=>{if(!confirm('تقفل التذكرة؟ بيوصل المستخدم إشعار.'))return;try{await tkRpc('admin_tk_close',{p_id:id});back()}catch{toast('ما تمت العملية',1)}};
+  if($('#tkClose',O))$('#tkClose',O).onclick=async()=>{if(!confirm('تقفل التذكرة؟ بيوصل المستخدم إشعار.'))return;try{await tkRpc('admin_tk_close',{p_id:id});close()}catch{toast('ما تمت العملية',1)}};
 }
 async function tkMount(box){
   if(!box)return;
