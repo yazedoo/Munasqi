@@ -130,7 +130,10 @@ async function gmailAccessToken(env) {
   const data = await response.json();
 
   if (!response.ok || !data.access_token) {
-    throw new Error('GMAIL_TOKEN_FAILED');
+    console.error('GMAIL_TOKEN_ERROR:', data);
+    throw new Error(
+      data.error_description || data.error || 'GMAIL_TOKEN_FAILED'
+    );
   }
 
   return data.access_token;
