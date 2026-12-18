@@ -893,6 +893,37 @@ function loadFB(){
     }).catch(e=>{fbP=null;no(e)});
   });
 }
+// معالجة روابط التحقق والاستعادة المرسلة من منسقي عبر Gmail.
+async function handleMunsqiEmailAction(){
+  const q=new URLSearchParams(location.search);
+  if(q.get('munsqiEmailAction')!=='1')return;
+  const mode=q.get('mode')||'',code=q.get('oobCode')||'';
+  if(!code)return;
+  try{
+    const a=await loadFB();
+    if(mode==='verifyEmail'){
+      await a.applyActionCode(code);
+      history.replaceState(null,'',location.pathname);
+      alert(AT('تم تأكيد بريدك الإلكتروني بنجاح. يمكنك الآن تسجيل الدخول.','Your email has been verified. You can now sign in.'));
+      return;
+    }
+    if(mode==='resetPassword'){
+      const email=await a.verifyPasswordResetCode(code);
+      const password=prompt(AT('أدخل كلمة المرور الجديدة (8 خانات على الأقل) لحساب: ','Enter a new password (at least 8 characters) for: ')+email);
+      if(password===null)return;
+      if(password.length<8){alert(AT('كلمة المرور يجب أن تكون 8 خانات على الأقل.','Password must be at least 8 characters.'));return;}
+      await a.confirmPasswordReset(code,password);
+      history.replaceState(null,'',location.pathname);
+      alert(AT('تم تغيير كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول.','Your password has been reset. You can now sign in.'));
+      return;
+    }
+    throw new Error('INVALID_ACTION');
+  }catch(e){
+    history.replaceState(null,'',location.pathname);
+    alert(AT('الرابط غير صالح أو انتهت صلاحيته. اطلب رسالة جديدة.','This link is invalid or expired. Please request a new email.'));
+  }
+}
+if(new URLSearchParams(location.search).get('munsqiEmailAction')==='1')setTimeout(()=>handleMunsqiEmailAction(),0);
 if(!session)setTimeout(()=>loadFB().catch(()=>{}),0);
 async function exchange(fu){
   const r=await fetch('/api/auth/exchange',{method:'POST',cache:'no-store',headers:{Authorization:'Bearer '+await fu.getIdToken(true)}});
@@ -952,6 +983,13 @@ async function signIn(){
   if(!f||session)return;
   try{const a=await loadFB(),c=await a.getRedirectResult();if(c&&c.user)await finishLogin(c.user)}catch(e){authFail(e)}
 })();
+async function requestCustomEmail(action,email,idToken){
+  const headers={'Content-Type':'application/json'};if(idToken)headers.Authorization='Bearer '+idToken;
+  const response=await fetch('/api/auth/email',{method:'POST',headers,body:JSON.stringify({action,email})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'تعذر إرسال الرسالة الآن');
+  return data;
+}
 async function emailAuth(mode){
   if(!authAllowed())return;
   const email=($('#loginEmail')?.value||'').trim().toLowerCase(),pass=$('#loginPass')?.value||'';
@@ -962,17 +1000,17 @@ async function emailAuth(mode){
   try{
     const a=await loadFB();
     if(mode==='reset'){
-      try{await a.sendPasswordResetEmail(email)}catch(e){if(e.code!=='auth/user-not-found')throw e}
+      await requestCustomEmail('reset', email)
       authHint(AT('إذا كان البريد مسجّلاً عندنا، وصلته رسالة لاستعادة كلمة المرور.','If this email is registered, a password reset message was sent.'));return;
     }
     if(mode==='up'){
       const c=await a.createUserWithEmailAndPassword(email,pass);
-      await c.user.sendEmailVerification();await a.signOut();
+      await requestCustomEmail('verify', email, await c.user.getIdToken());await a.signOut();
       authHint(AT('أرسلنا رابط تأكيد إلى '+email+'. افتحه ثم ارجع وسجّل دخولك.','We sent a verification link to '+email+'. Open it, then sign in.'));return;
     }
     const c=await a.signInWithEmailAndPassword(email,pass);
     if(!c.user.emailVerified){
-      try{await c.user.sendEmailVerification()}catch{}
+      try{await requestCustomEmail('resend', email, await c.user.getIdToken())}catch(e){console.warn('Verification email could not be sent',e)}
       await a.signOut();
       authHint(AT('بريدك غير موثّق بعد. أرسلنا لك رابط التأكيد، افتحه ثم سجّل دخولك.','Your email is not verified yet. We sent you a verification link; open it, then sign in.'));return;
     }
