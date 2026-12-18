@@ -901,7 +901,7 @@ async function exchange(fu){
     try{localStorage.setItem('banned','1');localStorage.setItem('lastUser',JSON.stringify({id:j.uid||'',email:j.email||''}))}catch{}
     setSession(null);showBanned();paintBan({reason:j.reason,status:j.status});throw{silent:1};
   }
-  if(!r.ok||!j.access_token){console.error('exchange failed',r.status,j);throw new Error('exchange HTTP '+r.status+(j.error?' '+j.error:'')+(j.message?' - '+j.message:''))}
+  if(!r.ok||!j.access_token)throw new Error(j.message||AT('تعذّر تسجيل الدخول، جرّب مرة ثانية','Sign-in failed, please try again'));
   return j;
 }
 async function finishLogin(fu){
@@ -930,7 +930,7 @@ function authFail(e){
     'auth/account-exists-with-different-credential':['هذا البريد مسجّل بطريقة دخول ثانية، جرّب طريقة غيرها','This email uses a different sign-in method'],
     'auth/popup-closed-by-user':null,'auth/cancelled-popup-request':null,'auth/user-cancelled':null};
   if(c in M){if(M[c])toast(AT(M[c][0],M[c][1]),1)}
-  else{console.error('auth error',e);toast(AT('تعذّر تسجيل الدخول، جرّب مرة ثانية','Sign-in failed, please try again')+(c?' ('+c+')':e&&e.message?' ('+String(e.message).slice(0,80)+')':''),1)}
+  else toast(e&&e.message&&!/^Firebase/.test(e.message)?e.message:AT('تعذّر تسجيل الدخول، جرّب مرة ثانية','Sign-in failed, please try again'),1);
 }
 const resetAuthBtns=()=>document.querySelectorAll('.gbtn,#emailLoginBtn,#emailSignupBtn,#forgotBtn').forEach(x=>{x.classList.remove('loading');x.disabled=false});
 async function signIn(){
@@ -3493,14 +3493,8 @@ function loginScreen(){
   const L=document.createElement('div');L.id='login';L.setAttribute('role','dialog');L.setAttribute('aria-modal','true');
   L.innerHTML=`<div class="lg-wrap">
     <div class="lg-logo brandimg"></div>
-    <div><h1 style="margin:0 0 8px;font-size:27px;line-height:1.4">${nm?T('حياك الله '+nm+' 🤍','Welcome '+nm+' 🤍'):T('حياك الله في منسّقي 🤍','Welcome to Munsqi 🤍')}</h1>
-    <p class="sub" style="margin:0;font-size:15px">${T('خلّصنا التعارف. باقي خطوة وحدة: سجّل دخولك بحسابك وابدأ تنسّق لبسك.','All set. One last step: sign in to your account and start styling.')}</p></div>
+    <div><h1 style="margin:0 0 8px;font-size:27px;line-height:1.4">${nm?T('حياك الله '+nm+' 🤍','Welcome '+nm+' 🤍'):T('حياك الله في منسّقي 🤍','Welcome to Munsqi 🤍')}</h1></div>
     ${authError?`<div class="note" style="margin:0;padding:12px;border-radius:14px;font-size:14px">${esc(authError)}</div>`:''}
-    <div class="card lg-list">
-      <div><span>✨</span><span>${T('إطلالات بالذكاء الاصطناعي حسب جوّك وذوقك','AI outfits matched to the weather and your taste')}</span></div>
-      <div><span>🔒</span><span>${T('خزانتك وصورك تبقى على جوالك','Your wardrobe and photos stay on your phone')}</span></div>
-      <div><span>⚡</span><span>${T('حسابك محمي ببريد موثّق','Your account is protected by a verified email')}</span></div>
-    </div>
     ${gBtn()}
     <div style="display:flex;align-items:center;gap:10px;margin:14px 0 9px"><span style="height:1px;background:var(--line);flex:1"></span><span class="sub" style="font-size:12px">${T('أو بالبريد الإلكتروني','or with email')}</span><span style="height:1px;background:var(--line);flex:1"></span></div>
     ${emailForm()}
