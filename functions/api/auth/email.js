@@ -180,6 +180,12 @@ ${isReset ? 'إعادة تعيين كلمة المرور' : 'تأكيد البر
     return json({ ok: true });
 
   } catch (e) {
+    console.error(
+      'EMAIL_SEND_ERROR:',
+      e?.message,
+      e?.stack
+    );
+
     const message = String(e?.message || 'INTERNAL_ERROR');
 
     if (message === 'RATE_LIMIT_NOT_CONFIGURED') {
@@ -189,7 +195,7 @@ ${isReset ? 'إعادة تعيين كلمة المرور' : 'تأكيد البر
     }
 
     return json({
-      error: 'Unable to send email right now'
+      error: message
     }, 502);
   }
 }
