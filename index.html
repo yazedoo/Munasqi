@@ -901,7 +901,7 @@ async function exchange(fu){
     try{localStorage.setItem('banned','1');localStorage.setItem('lastUser',JSON.stringify({id:j.uid||'',email:j.email||''}))}catch{}
     setSession(null);showBanned();paintBan({reason:j.reason,status:j.status});throw{silent:1};
   }
-  if(!r.ok||!j.access_token)throw new Error(j.message||AT('تعذّر تسجيل الدخول، جرّب مرة ثانية','Sign-in failed, please try again'));
+  if(!r.ok||!j.access_token){console.error('exchange failed',r.status,j);throw new Error('exchange HTTP '+r.status+(j.error?' '+j.error:'')+(j.message?' - '+j.message:''))}
   return j;
 }
 async function finishLogin(fu){
