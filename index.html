@@ -77,7 +77,7 @@ label.lbl{display:block;font-size:13px;color:var(--mut);margin:12px 0 8px}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--gold);border-radius:50%;animation:s .9s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
-.toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:12px;max-width:616px;margin:0 auto;background:var(--card2);border:1px solid var(--gold);padding:14px 16px;border-radius:16px;z-index:50;font-size:14px;line-height:1.6}
+.toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:12px;max-width:616px;margin:0 auto;background:var(--card2);border:1px solid var(--gold);padding:14px 16px;border-radius:16px;z-index:2147483000;font-size:14px;line-height:1.6}
 .toast.err{border-color:var(--red)}
 .toast.out{animation:toastOut .26s var(--ios-ease) both!important}
 @keyframes toastOut{from{opacity:1;transform:translate3d(0,0,0) scale(1)}to{opacity:0;transform:translate3d(0,-14px,0) scale(.97)}}
@@ -930,7 +930,7 @@ function authFail(e){
     'auth/account-exists-with-different-credential':['هذا البريد مسجّل بطريقة دخول ثانية، جرّب طريقة غيرها','This email uses a different sign-in method'],
     'auth/popup-closed-by-user':null,'auth/cancelled-popup-request':null,'auth/user-cancelled':null};
   if(c in M){if(M[c])toast(AT(M[c][0],M[c][1]),1)}
-  else toast(e&&e.message&&!/^Firebase/.test(e.message)?e.message:AT('تعذّر تسجيل الدخول، جرّب مرة ثانية','Sign-in failed, please try again'),1);
+  else{console.error('auth error',e);toast(AT('تعذّر تسجيل الدخول، جرّب مرة ثانية','Sign-in failed, please try again')+(c?' ('+c+')':e&&e.message?' ('+String(e.message).slice(0,80)+')':''),1)}
 }
 const resetAuthBtns=()=>document.querySelectorAll('.gbtn,#emailLoginBtn,#emailSignupBtn,#forgotBtn').forEach(x=>{x.classList.remove('loading');x.disabled=false});
 async function signIn(){
