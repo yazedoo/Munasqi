@@ -95,6 +95,6 @@ export async function onRequestPost({ request: req, env }) {
     return json({ access_token: s.access_token, refresh_token: s.refresh_token, expires_in: s.expires_in, token_type: "bearer" });
   } catch (e) {
     console.error(e.message);
-    return fail("exchange", "تعذّر تسجيل الدخول، جرّب مرة ثانية [" + e.message + "]", 500);
+    return fail("exchange", "تعذّر تسجيل الدخول، جرّب مرة ثانية", 500);
   }
 }
