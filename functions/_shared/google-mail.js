@@ -77,26 +77,34 @@ export async function generateFirebaseLink(env, email, type, continueUrl) {
   const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
   const token = await googleAccessToken(sa, env);
 
-  const endpoint =
-    `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}:${type === 'reset' ? 'generatePasswordResetLink' : 'generateEmailVerificationLink'}`;
-
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${token}`,
-      'content-type': 'application/json'
-    },
-    body: JSON.stringify({
-      email,
-      continueUrl,
-      canHandleCodeInApp: true
-    })
-  });
+  const response = await fetch(
+    'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode',
+    {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        requestType: type === 'reset'
+          ? 'PASSWORD_RESET'
+          : 'VERIFY_EMAIL',
+        email,
+        targetProjectId: sa.project_id,
+        continueUrl,
+        canHandleCodeInApp: true,
+        returnOobLink: true
+      })
+    }
+  );
 
   const data = await response.json();
 
   if (!response.ok || !data.oobLink) {
-    throw new Error('FIREBASE_LINK_FAILED');
+    console.error('FIREBASE_LINK_ERROR:', data);
+    throw new Error(
+      data.error?.message || 'FIREBASE_LINK_FAILED'
+    );
   }
 
   return data.oobLink;
