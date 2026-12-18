@@ -55,7 +55,9 @@ export async function onRequestPost({ request: req, env }) {
   if (!PROVIDERS.includes(c.firebase?.sign_in_provider)) return fail("provider", "طريقة الدخول غير مدعومة", 403);
 
   const secret = env.SUPABASE_SERVICE_KEY;
-  const adm = { apikey: secret, Authorization: `Bearer ${secret}`, "Content-Type": "application/json" };
+  // المفاتيح الجديدة sb_secret_... مو JWT، لازم تنرسل في apikey فقط بدون Authorization
+  const adm = { apikey: secret, "Content-Type": "application/json" };
+  if (!secret.startsWith("sb_secret_")) adm.Authorization = `Bearer ${secret}`;
   try {
     // 1) المستخدم القديم بنفس البريد (يُنشأ تلقائياً فقط لو ما كان موجود). لا يُرسل أي بريد.
     const g = await fetch(`${SUPA}/auth/v1/admin/generate_link`, {
@@ -93,6 +95,6 @@ export async function onRequestPost({ request: req, env }) {
     return json({ access_token: s.access_token, refresh_token: s.refresh_token, expires_in: s.expires_in, token_type: "bearer" });
   } catch (e) {
     console.error(e.message);
-    return fail("exchange", "تعذّر تسجيل الدخول، جرّب مرة ثانية", 500);
+    return fail("exchange", "تعذّر تسجيل الدخول، جرّب مرة ثانية [" + e.message + "]", 500);
   }
 }
