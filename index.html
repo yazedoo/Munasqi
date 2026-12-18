@@ -979,13 +979,24 @@ async function emailAuth(mode){
     await finishLogin(c.user);
   }catch(e){authFail(e)}finally{resetAuthBtns()}
 }
-function emailForm(){
+function emailForm(mode='login'){
   const f='width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font:inherit;font-size:16px';
+  const signup=mode==='signup';
   return `<input id="loginEmail" type="email" autocomplete="email" placeholder="${AT('البريد الإلكتروني','Email address')}" style="${f}">
-    <input id="loginPass" type="password" autocomplete="current-password" placeholder="${AT('كلمة المرور','Password')}" style="${f};margin-top:8px">
-    <button class="btn primary" id="emailLoginBtn" style="width:100%;margin-top:8px">${AT('تسجيل الدخول','Sign in')}</button>
-    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="emailSignupBtn" style="flex:1">${AT('إنشاء حساب','Create account')}</button><button class="btn" id="forgotBtn" style="flex:1">${AT('نسيت كلمة المرور؟','Forgot password?')}</button></div>
+    <input id="loginPass" type="password" autocomplete="${signup?'new-password':'current-password'}" placeholder="${AT('كلمة المرور','Password')}" style="${f};margin-top:8px">
+    ${signup?`<button class="btn primary" id="emailSignupBtn" style="width:100%;margin-top:8px">${AT('إنشاء الحساب','Create account')}</button>`:`<button class="btn primary" id="emailLoginBtn" style="width:100%;margin-top:8px">${AT('تسجيل الدخول','Sign in')}</button>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="goSignupBtn" style="flex:1">${AT('إنشاء حساب','Create account')}</button><button class="btn" id="forgotBtn" style="flex:1">${AT('نسيت كلمة المرور؟','Forgot password?')}</button></div>`}
     <p id="emailAuthHint" class="sub" style="font-size:12px;margin:8px 0 0" aria-live="polite"></p>`;
+}
+function showSignupScreen(){
+  const L=$('#login');if(!L)return;
+  const T=(a,e)=>LTR()?e:a;
+  L.querySelector('.lg-wrap').innerHTML=`<div class="lg-logo brandimg"></div>
+    <div><h1 style="margin:0 0 8px;font-size:27px;line-height:1.4">${T('إنشاء حساب جديد','Create a new account')}</h1><p class="sub" style="margin:0">${T('أنشئ حسابك وابدأ باستخدام منسّقي','Create your account and start using Munsqi')}</p></div>
+    ${emailForm('signup')}
+    <button class="btn" id="backToLoginBtn" style="width:100%">${T('العودة لتسجيل الدخول','Back to sign in')}</button>
+    <p class="sub" style="margin:0;font-size:12.5px">${T('بالمتابعة أنت توافق على','By continuing you agree to our')} <a href="#" data-legal="privacy" style="color:var(--gold2);font-weight:700">${T('الخصوصية','Privacy')}</a> ${T('و','and')} <a href="#" data-legal="terms" style="color:var(--gold2);font-weight:700">${T('الشروط','Terms')}</a></p>`;
+  tr(L);
 }
 async function accessToken(){
   if(!session)return null;
@@ -1042,6 +1053,8 @@ document.addEventListener('click',e=>{
     return;
   }
   if(e.target.closest('#emailLoginBtn'))emailAuth('in');
+  if(e.target.closest('#goSignupBtn')){showSignupScreen();return}
+  if(e.target.closest('#backToLoginBtn')){loginScreenRefresh();return}
   if(e.target.closest('#emailSignupBtn'))emailAuth('up');
   if(e.target.closest('#forgotBtn'))emailAuth('reset');
 });
@@ -3487,6 +3500,10 @@ async function admNewTab(tab,P,body,msg,show){
 //#V2-END
 
 // ====== شاشة الدخول بحساب Google (كاملة) ======
+function loginScreenRefresh(){
+  const L=$('#login');if(!L)return;
+  L.remove();loginScreen();
+}
 function loginScreen(){
   if($('#login'))return;
   const T=(a,e)=>LTR()?e:a,nm=cfg.name?esc(cfg.name):'';
@@ -3495,9 +3512,9 @@ function loginScreen(){
     <div class="lg-logo brandimg"></div>
     <div><h1 style="margin:0 0 8px;font-size:27px;line-height:1.4">${nm?T('حياك الله '+nm+' 🤍','Welcome '+nm+' 🤍'):T('حياك الله في منسّقي 🤍','Welcome to Munsqi 🤍')}</h1></div>
     ${authError?`<div class="note" style="margin:0;padding:12px;border-radius:14px;font-size:14px">${esc(authError)}</div>`:''}
-    ${gBtn()}
-    <div style="display:flex;align-items:center;gap:10px;margin:14px 0 9px"><span style="height:1px;background:var(--line);flex:1"></span><span class="sub" style="font-size:12px">${T('أو بالبريد الإلكتروني','or with email')}</span><span style="height:1px;background:var(--line);flex:1"></span></div>
     ${emailForm()}
+    <div style="display:flex;align-items:center;gap:10px;margin:4px 0"><span style="height:1px;background:var(--line);flex:1"></span><span class="sub" style="font-size:12px">${T('أو تسجيل الدخول عبر','or sign in with')}</span><span style="height:1px;background:var(--line);flex:1"></span></div>
+    ${gBtn()}
     <p class="sub" style="margin:0;font-size:12.5px">${T('بالمتابعة أنت توافق على','By continuing you agree to our')} <a href="#" data-legal="privacy" style="color:var(--gold2);font-weight:700">${T('الخصوصية','Privacy')}</a> ${T('و','and')} <a href="#" data-legal="terms" style="color:var(--gold2);font-weight:700">${T('الشروط','Terms')}</a></p>
   </div>`;
   document.body.appendChild(L);
