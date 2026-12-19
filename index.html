@@ -1004,7 +1004,24 @@ async function emailAuth(mode){
       authHint(AT('إذا كان البريد مسجّلاً عندنا، وصلته رسالة لاستعادة كلمة المرور.','If this email is registered, a password reset message was sent.'));return;
     }
     if(mode==='up'){
-      const c=await a.createUserWithEmailAndPassword(email,pass);
+      let c;
+      try{c=await a.createUserWithEmailAndPassword(email,pass)}
+      catch(err){
+        if(err&&err.code==='auth/email-already-in-use'){
+          let s;
+          try{s=await a.signInWithEmailAndPassword(email,pass)}
+          catch(e2){
+            authHint(AT('هذا البريد مسجّل مسبقًا. سجّل دخولك، أو اضغط «نسيت كلمة المرور» إذا كان حسابك غير مؤكَّد.','This email is already registered. Sign in, or tap "Forgot password" if your account is unverified.'));return;
+          }
+          if(!s.user.emailVerified){
+            try{await requestCustomEmail('resend', email, await s.user.getIdToken())}catch(e3){console.warn('resend failed',e3)}
+            await a.signOut();
+            authHint(AT('حسابك موجود لكنه غير مؤكَّد. أعدنا إرسال رابط التأكيد إلى '+email+'.','Your account exists but is not verified. We re-sent the verification link to '+email+'.'));return;
+          }
+          await finishLogin(s.user);return;
+        }
+        throw err;
+      }
       await requestCustomEmail('verify', email, await c.user.getIdToken());await a.signOut();
       authHint(AT('أرسلنا رابط تأكيد إلى '+email+'. افتحه ثم ارجع وسجّل دخولك.','We sent a verification link to '+email+'. Open it, then sign in.'));return;
     }
