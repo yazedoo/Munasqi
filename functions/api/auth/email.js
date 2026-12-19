@@ -151,6 +151,7 @@ export async function onRequestPost({ request, env }) {
     const link = custom.toString();
     const safeEmail = htmlEscape(email);
     const isReset = action === 'reset';
+    const logoUrl = `${url.origin}/logo-email.png`;
 
     const subject = isReset
       ? 'استعادة كلمة المرور | منسقي'
@@ -161,75 +162,57 @@ export async function onRequestPost({ request, env }) {
       : 'تأكيد بريدك الإلكتروني';
 
     const intro = isReset
-      ? 'اضغط الزر أدناه لاختيار كلمة مرور جديدة لحسابك.'
+      ? 'وصلنا طلب لإعادة تعيين كلمة المرور لحسابك. اضغط الزر لاختيار كلمة مرور جديدة.'
       : 'أهلًا بك في منسقي. أكّد بريدك الإلكتروني لتفعيل حسابك.';
 
-    const logoUrl = `${url.origin}/apple-touch-icon.png`;
+    const button = isReset ? 'إعادة تعيين كلمة المرور' : 'تأكيد البريد الإلكتروني';
+    const note = isReset
+      ? 'إذا لم تطلب ذلك، تجاهل هذه الرسالة وستبقى كلمة مرورك كما هي.'
+      : 'إذا لم تكن أنت من طلب إنشاء هذا الحساب، يمكنك تجاهل هذه الرسالة.';
+
+    // النص الذي يظهر في قائمة البريد بجانب العنوان
+    const preheader = htmlEscape(intro) + '&zwnj;&nbsp;'.repeat(60);
 
     const html = `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${heading} | منسّقي</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>${htmlEscape(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#11110f;color:#f2f0eb;font-family:Tahoma,Arial,sans-serif;direction:rtl;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
-    ${heading} — منسّقي
-  </div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#11110f;">
-    <tr>
-      <td align="center" style="padding:34px 16px 38px;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;">
-          <tr>
-            <td align="center" style="padding:4px 0 26px;">
-              <img src="${logoUrl}" width="76" height="76" alt="شعار منسّقي" style="display:block;width:76px;height:76px;border:0;object-fit:contain;">
-              <div style="padding-top:9px;color:#d2ad6b;font-size:25px;font-weight:700;letter-spacing:0.2px;">منسّقي</div>
-            </td>
-          </tr>
-          <tr>
-            <td style="background-color:#1b1b19;border:1px solid #30302c;border-radius:18px;padding:38px 30px 34px;text-align:right;">
-              <div style="height:2px;width:42px;background-color:#c5a15f;margin:0 0 25px auto;"></div>
-              <h1 style="margin:0 0 22px;color:#f3f1ec;font-size:27px;line-height:1.65;font-weight:700;">
-                ${heading}
-              </h1>
-              <p style="margin:0 0 17px;color:#c8c6c0;font-size:16px;line-height:2;">
-                ${intro}
-              </p>
-              <p dir="ltr" style="margin:0 0 27px;text-align:right;word-break:break-word;">
-                <a href="mailto:${safeEmail}" style="color:#d2ad6b;text-decoration:none;font-size:15px;">${safeEmail}</a>
-              </p>
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 26px;">
-                <tr>
-                  <td align="center" bgcolor="#c8a45f" style="border-radius:9px;">
-                    <a href="${link}" style="display:inline-block;padding:15px 27px;color:#171510;text-decoration:none;font-size:16px;font-weight:700;line-height:1.5;">
-                      ${isReset ? 'إعادة تعيين كلمة المرور' : 'تأكيد البريد الإلكتروني'}
-                    </a>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:0;color:#92918b;font-size:13px;line-height:1.9;">
-                ${isReset
-                  ? 'إذا لم تطلب إعادة تعيين كلمة المرور، يمكنك تجاهل هذه الرسالة.'
-                  : 'إذا لم تكن أنت من طلب إنشاء هذا الحساب، يمكنك تجاهل هذه الرسالة.'}
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td align="center" style="padding:25px 12px 0;">
-              <div style="height:1px;background-color:#292925;margin:0 0 19px;"></div>
-              <div style="color:#c8a45f;font-size:17px;font-weight:700;">منسّقي</div>
-              <div style="margin-top:7px;color:#77766f;font-size:12px;line-height:1.8;">تنظيم أذكى .. لإطلالة أجمل</div>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
+<body style="margin:0;padding:0;background-color:#0e0d0c;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">${preheader}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0e0d0c;">
+<tr><td align="center" style="padding:36px 16px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+    <tr><td align="center" style="padding-bottom:22px;">
+      <img src="${logoUrl}" width="72" height="72" alt="منسقي" style="display:block;border:0;outline:none;width:72px;height:72px;">
+    </td></tr>
+    <tr><td style="background-color:#181716;border:1px solid #2b2825;border-radius:16px;padding:34px 28px;text-align:right;font-family:Tahoma,Arial,sans-serif;">
+      <div style="width:44px;height:3px;background-color:#c9a45c;margin:0 0 22px 0;"></div>
+      <h1 style="margin:0 0 14px 0;font-size:24px;line-height:1.5;color:#f4f1ea;font-weight:700;">${heading}</h1>
+      <p style="margin:0 0 6px 0;font-size:16px;line-height:1.9;color:#d9d5cc;">${intro}</p>
+      <p style="margin:0 0 26px 0;font-size:14px;line-height:1.6;color:#c9a45c;direction:ltr;text-align:right;">${safeEmail}</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td align="center" style="background-color:#c9a45c;border-radius:10px;">
+          <a href="${link}" style="display:inline-block;padding:14px 30px;font-family:Tahoma,Arial,sans-serif;font-size:16px;font-weight:700;color:#14110c;text-decoration:none;">${button}</a>
+        </td>
+      </tr></table>
+      <p style="margin:26px 0 0 0;font-size:13px;line-height:1.8;color:#8d8880;">${note}</p>
+    </td></tr>
+    <tr><td align="center" style="padding:22px 8px 0 8px;font-family:Tahoma,Arial,sans-serif;font-size:12px;line-height:1.8;color:#7a766f;">
+      منسقي · تنظيم أذكى .. لإطلالة أجمل
+    </td></tr>
   </table>
+</td></tr>
+</table>
 </body>
 </html>`;
 
-    await sendGmail(env, email, subject, html);
+    const text = `${heading}\n\n${intro}\n\n${button}:\n${link}\n\n${note}\n\nمنسقي`;
+
+    await sendGmail(env, email, subject, html, text);
 
     return json({ ok: true });
 
