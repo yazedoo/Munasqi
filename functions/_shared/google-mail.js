@@ -110,70 +110,26 @@ export async function generateFirebaseLink(env, email, type, continueUrl) {
   return data.oobLink;
 }
 
-const clean = (v) => String(v || '').replace(/[\s"']/g, '');
-
-async function gmailAccessToken(env) {
-  const response = await fetch(
-    'https://oauth2.googleapis.com/token',
-    {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded'
-      },
-      body: new URLSearchParams({
-        client_id: clean(env.GMAIL_CLIENT_ID),
-        client_secret: clean(env.GMAIL_CLIENT_SECRET),
-        refresh_token: clean(env.GMAIL_REFRESH_TOKEN),
-        grant_type: 'refresh_token'
-      })
-    }
-  );
-
-  const data = await response.json();
-
-  if (!response.ok || !data.access_token) {
-    console.error('GMAIL_TOKEN_ERROR:', data);
-    throw new Error(
-      'STEP3_GMAIL_TOKEN: ' + (data.error_description || data.error || response.status)
-    );
-  }
-
-  return data.access_token;
-}
-
 export async function sendGmail(env, to, subject, html) {
-  const token = await gmailAccessToken(env);
+  const response = await fetch(env.MAIL_SCRIPT_URL, {
+    method: 'POST',
+    redirect: 'follow',
+    headers: { 'content-type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      secret: env.MAIL_SECRET,
+      to,
+      subject,
+      html,
+      name: 'منسقي'
+    })
+  });
 
-  const mime = [
-    `From: ${env.GMAIL_SENDER}`,
-    `To: ${to}`,
-    `Subject: =?UTF-8?B?${btoa(unescape(encodeURIComponent(subject)))}?=`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/html; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    btoa(unescape(encodeURIComponent(html)))
-  ].join('\r\n');
+  const text = await response.text().catch(() => '');
+  let data = {};
+  try { data = JSON.parse(text); } catch (e) {}
 
-  const raw = btoa(unescape(encodeURIComponent(mime)))
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_');
-
-  const response = await fetch(
-    'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
-    {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${token}`,
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify({ raw })
-    }
-  );
-
-  if (!response.ok) {
-    const t = await response.text().catch(() => '');
-    throw new Error('STEP4_GMAIL_SEND ' + response.status + ': ' + t.slice(0, 200));
+  if (!response.ok || !data.ok) {
+    console.error('MAIL_SCRIPT_ERROR:', response.status, text.slice(0, 300));
+    throw new Error('MAIL_SCRIPT ' + response.status + ': ' + (data.error || text.slice(0, 150)));
   }
 }
