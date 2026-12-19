@@ -18,13 +18,23 @@ const htmlEscape = s => String(s).replace(/[&<>"']/g, c => ({
   "'": '&#39;'
 }[c]));
 
+const memLimit = new Map();
+
 async function rateLimit(env, key) {
+  const now = Date.now();
+
+  // لو ما فيه KV نستخدم عدّاد بالذاكرة (أقل دقة لكنه يشتغل بدون إعداد)
   if (!env.EMAIL_RATE_LIMIT) {
-    throw new Error('RATE_LIMIT_NOT_CONFIGURED');
+    const cur = memLimit.get(key);
+    if (cur && cur.until > now && cur.count >= 10) return false;
+    memLimit.set(key, cur && cur.until > now
+      ? { count: cur.count + 1, until: cur.until }
+      : { count: 1, until: now + 60 * 60 * 1000 });
+    if (memLimit.size > 500) memLimit.clear();
+    return true;
   }
 
   const k = `email:${key}`;
-  const now = Date.now();
   const current = await env.EMAIL_RATE_LIMIT.get(k, 'json');
 
   if (current && current.until > now && current.count >= 10) {
