@@ -79,10 +79,8 @@ export async function onRequestPost({ request, env }) {
 
     if (
       !env.FIREBASE_SERVICE_ACCOUNT ||
-      !env.GMAIL_SENDER ||
-      !env.GMAIL_CLIENT_ID ||
-      !env.GMAIL_CLIENT_SECRET ||
-      !env.GMAIL_REFRESH_TOKEN
+      !env.MAIL_SCRIPT_URL ||
+      !env.MAIL_SECRET
     ) {
       return json({ error: 'Email service is not configured' }, 503);
     }
