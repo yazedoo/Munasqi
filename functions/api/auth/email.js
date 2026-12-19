@@ -176,38 +176,43 @@ export async function onRequestPost({ request, env }) {
     // نكسر البريد بوسم span حتى لا يحوّله Gmail لرابط أزرق
     const emailShown = safeEmail.replace('@', '<span>@</span>');
 
+    const font = "'Geeza Pro','Noto Naskh Arabic','Traditional Arabic',Tahoma,serif";
+    // التدرّج مع اللون الثابت يمنع Gmail من قلب الألوان في الوضع الليلي
+    const dark = (c) => `background-color:${c};background-image:linear-gradient(${c},${c});`;
+
     const html = `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light only">
-<meta name="supported-color-schemes" content="light only">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
 <title>${htmlEscape(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f6f4ef;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#f6f4ef;font-size:1px;line-height:1px;">${preheader}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f6f4ef;">
-<tr><td align="center" style="padding:36px 16px;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
-    <tr><td align="center" style="padding-bottom:22px;">
-      <img src="${logoUrl}" width="72" height="72" alt="منسقي" style="display:block;border:0;outline:none;width:72px;height:72px;">
+<body style="margin:0;padding:0;${dark('#0d0c0b')}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#0d0c0b;font-size:1px;line-height:1px;">${preheader}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0d0c0b" style="${dark('#0d0c0b')}">
+<tr><td align="center" bgcolor="#0d0c0b" style="padding:0;background-color:#0d0c0b;background-image:linear-gradient(180deg,#2c2519 0%,#0d0c0b 70%);">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+    <tr><td align="center" style="padding:48px 22px 0 22px;">
+      <img src="${logoUrl}" width="92" height="92" alt="منسقي" style="display:block;border:0;outline:none;width:92px;height:92px;">
     </td></tr>
-    <tr><td style="background-color:#ffffff;border:1px solid #e7e2d8;border-radius:16px;padding:34px 28px;text-align:right;font-family:Tahoma,Arial,sans-serif;">
-      <div style="width:44px;height:3px;background-color:#b8935a;margin:0 0 22px 0;"></div>
-      <h1 style="margin:0 0 14px 0;font-size:24px;line-height:1.5;color:#1c1a17;font-weight:700;">${heading}</h1>
-      <p style="margin:0 0 6px 0;font-size:16px;line-height:1.9;color:#4a463f;">${intro}</p>
-      <p style="margin:0 0 26px 0;font-size:14px;line-height:1.6;color:#8a6a2f;direction:ltr;text-align:right;text-decoration:none;">${emailShown}</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td align="center" bgcolor="#8a6a2f" style="background-color:#8a6a2f;border-radius:10px;">
-          <a href="${link}" style="display:inline-block;padding:14px 30px;font-family:Tahoma,Arial,sans-serif;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;">${button}</a>
+    <tr><td align="center" style="padding:26px 22px 0 22px;font-family:${font};font-size:28px;line-height:1.5;font-weight:700;color:#f3ead8;">${heading}</td></tr>
+    <tr><td align="center" style="padding:10px 22px 0 22px;font-family:${font};font-size:16px;line-height:1.9;color:#a39784;">${intro}</td></tr>
+    <tr><td style="padding:28px 22px 0 22px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td align="center" bgcolor="#0a0908" style="${dark('#0a0908')}border:1px solid #2c2925;border-radius:16px;padding:18px 14px;font-family:Georgia,'Times New Roman',serif;font-size:18px;line-height:1.4;color:#f3ead8;direction:ltr;text-decoration:none;">${emailShown}</td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="padding:16px 22px 0 22px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td align="center" bgcolor="#d9bd82" style="background-color:#d9bd82;background-image:linear-gradient(135deg,#ead7a4,#c9a45c);border-radius:16px;">
+          <a href="${link}" style="display:block;padding:19px 14px;font-family:${font};font-size:19px;font-weight:700;color:#1a1408;text-decoration:none;">${button}</a>
         </td>
       </tr></table>
-      <p style="margin:26px 0 0 0;font-size:13px;line-height:1.8;color:#8f8a80;">${note}</p>
     </td></tr>
-    <tr><td align="center" style="padding:22px 8px 0 8px;font-family:Tahoma,Arial,sans-serif;font-size:12px;line-height:1.8;color:#8f8a80;">
-      منسقي · تنظيم أذكى .. لإطلالة أجمل
-    </td></tr>
+    <tr><td align="center" style="padding:26px 30px 0 30px;font-family:${font};font-size:14px;line-height:1.9;color:#7d7566;">${note}</td></tr>
+    <tr><td align="center" style="padding:34px 22px 44px 22px;font-family:${font};font-size:13px;line-height:1.8;color:#8d826c;">منسقي · تنظيم أذكى .. لإطلالة أجمل</td></tr>
   </table>
 </td></tr>
 </table>
