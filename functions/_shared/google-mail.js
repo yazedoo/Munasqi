@@ -110,6 +110,8 @@ export async function generateFirebaseLink(env, email, type, continueUrl) {
   return data.oobLink;
 }
 
+const clean = (v) => String(v || '').replace(/[\s"']/g, '');
+
 async function gmailAccessToken(env) {
   const response = await fetch(
     'https://oauth2.googleapis.com/token',
@@ -119,9 +121,9 @@ async function gmailAccessToken(env) {
         'content-type': 'application/x-www-form-urlencoded'
       },
       body: new URLSearchParams({
-        client_id: env.GMAIL_CLIENT_ID,
-        client_secret: env.GMAIL_CLIENT_SECRET,
-        refresh_token: env.GMAIL_REFRESH_TOKEN,
+        client_id: clean(env.GMAIL_CLIENT_ID),
+        client_secret: clean(env.GMAIL_CLIENT_SECRET),
+        refresh_token: clean(env.GMAIL_REFRESH_TOKEN),
         grant_type: 'refresh_token'
       })
     }
