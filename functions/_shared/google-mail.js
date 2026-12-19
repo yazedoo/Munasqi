@@ -67,7 +67,7 @@ async function googleAccessToken(sa, env) {
   const data = await response.json();
 
   if (!response.ok || !data.access_token) {
-    throw new Error('GOOGLE_TOKEN_FAILED');
+    throw new Error('STEP1_GOOGLE_TOKEN: ' + (data.error_description || data.error || response.status));
   }
 
   return data.access_token;
@@ -103,7 +103,7 @@ export async function generateFirebaseLink(env, email, type, continueUrl) {
   if (!response.ok || !data.oobLink) {
     console.error('FIREBASE_LINK_ERROR:', data);
     throw new Error(
-      data.error?.message || 'FIREBASE_LINK_FAILED'
+      'STEP2_FIREBASE_LINK ' + response.status + ': ' + (data.error?.message || 'FAILED')
     );
   }
 
@@ -132,7 +132,7 @@ async function gmailAccessToken(env) {
   if (!response.ok || !data.access_token) {
     console.error('GMAIL_TOKEN_ERROR:', data);
     throw new Error(
-      data.error_description || data.error || 'GMAIL_TOKEN_FAILED'
+      'STEP3_GMAIL_TOKEN: ' + (data.error_description || data.error || response.status)
     );
   }
 
@@ -171,6 +171,7 @@ export async function sendGmail(env, to, subject, html) {
   );
 
   if (!response.ok) {
-    throw new Error('GMAIL_SEND_FAILED');
+    const t = await response.text().catch(() => '');
+    throw new Error('STEP4_GMAIL_SEND ' + response.status + ': ' + t.slice(0, 200));
   }
 }
