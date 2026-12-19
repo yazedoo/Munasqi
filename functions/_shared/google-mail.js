@@ -110,7 +110,7 @@ export async function generateFirebaseLink(env, email, type, continueUrl) {
   return data.oobLink;
 }
 
-export async function sendGmail(env, to, subject, html) {
+export async function sendGmail(env, to, subject, html, text) {
   const response = await fetch(env.MAIL_SCRIPT_URL, {
     method: 'POST',
     redirect: 'follow',
@@ -120,16 +120,17 @@ export async function sendGmail(env, to, subject, html) {
       to,
       subject,
       html,
+      text,
       name: 'منسقي'
     })
   });
 
-  const text = await response.text().catch(() => '');
+  const raw = await response.text().catch(() => '');
   let data = {};
-  try { data = JSON.parse(text); } catch (e) {}
+  try { data = JSON.parse(raw); } catch (e) {}
 
   if (!response.ok || !data.ok) {
-    console.error('MAIL_SCRIPT_ERROR:', response.status, text.slice(0, 300));
-    throw new Error('MAIL_SCRIPT ' + response.status + ': ' + (data.error || text.slice(0, 150)));
+    console.error('MAIL_SCRIPT_ERROR:', response.status, raw.slice(0, 300));
+    throw new Error('MAIL_SCRIPT ' + response.status + ': ' + (data.error || raw.slice(0, 150)));
   }
 }
