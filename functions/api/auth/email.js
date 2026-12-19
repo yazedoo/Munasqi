@@ -173,35 +173,39 @@ export async function onRequestPost({ request, env }) {
     // النص الذي يظهر في قائمة البريد بجانب العنوان
     const preheader = htmlEscape(intro) + '&zwnj;&nbsp;'.repeat(60);
 
+    // نكسر البريد بوسم span حتى لا يحوّله Gmail لرابط أزرق
+    const emailShown = safeEmail.replace('@', '<span>@</span>');
+
     const html = `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
 <title>${htmlEscape(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#0e0d0c;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">${preheader}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#0e0d0c;">
+<body style="margin:0;padding:0;background-color:#f6f4ef;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#f6f4ef;font-size:1px;line-height:1px;">${preheader}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f6f4ef;">
 <tr><td align="center" style="padding:36px 16px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
     <tr><td align="center" style="padding-bottom:22px;">
       <img src="${logoUrl}" width="72" height="72" alt="منسقي" style="display:block;border:0;outline:none;width:72px;height:72px;">
     </td></tr>
-    <tr><td style="background-color:#181716;border:1px solid #2b2825;border-radius:16px;padding:34px 28px;text-align:right;font-family:Tahoma,Arial,sans-serif;">
-      <div style="width:44px;height:3px;background-color:#c9a45c;margin:0 0 22px 0;"></div>
-      <h1 style="margin:0 0 14px 0;font-size:24px;line-height:1.5;color:#f4f1ea;font-weight:700;">${heading}</h1>
-      <p style="margin:0 0 6px 0;font-size:16px;line-height:1.9;color:#d9d5cc;">${intro}</p>
-      <p style="margin:0 0 26px 0;font-size:14px;line-height:1.6;color:#c9a45c;direction:ltr;text-align:right;">${safeEmail}</p>
+    <tr><td style="background-color:#ffffff;border:1px solid #e7e2d8;border-radius:16px;padding:34px 28px;text-align:right;font-family:Tahoma,Arial,sans-serif;">
+      <div style="width:44px;height:3px;background-color:#b8935a;margin:0 0 22px 0;"></div>
+      <h1 style="margin:0 0 14px 0;font-size:24px;line-height:1.5;color:#1c1a17;font-weight:700;">${heading}</h1>
+      <p style="margin:0 0 6px 0;font-size:16px;line-height:1.9;color:#4a463f;">${intro}</p>
+      <p style="margin:0 0 26px 0;font-size:14px;line-height:1.6;color:#8a6a2f;direction:ltr;text-align:right;text-decoration:none;">${emailShown}</p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td align="center" style="background-color:#c9a45c;border-radius:10px;">
-          <a href="${link}" style="display:inline-block;padding:14px 30px;font-family:Tahoma,Arial,sans-serif;font-size:16px;font-weight:700;color:#14110c;text-decoration:none;">${button}</a>
+        <td align="center" bgcolor="#8a6a2f" style="background-color:#8a6a2f;border-radius:10px;">
+          <a href="${link}" style="display:inline-block;padding:14px 30px;font-family:Tahoma,Arial,sans-serif;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;">${button}</a>
         </td>
       </tr></table>
-      <p style="margin:26px 0 0 0;font-size:13px;line-height:1.8;color:#8d8880;">${note}</p>
+      <p style="margin:26px 0 0 0;font-size:13px;line-height:1.8;color:#8f8a80;">${note}</p>
     </td></tr>
-    <tr><td align="center" style="padding:22px 8px 0 8px;font-family:Tahoma,Arial,sans-serif;font-size:12px;line-height:1.8;color:#7a766f;">
+    <tr><td align="center" style="padding:22px 8px 0 8px;font-family:Tahoma,Arial,sans-serif;font-size:12px;line-height:1.8;color:#8f8a80;">
       منسقي · تنظيم أذكى .. لإطلالة أجمل
     </td></tr>
   </table>
